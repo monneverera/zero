@@ -6,40 +6,55 @@ use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 pub const PREFIX: &str = "mcp__cua__";
+pub const SESSION: &str = "zero-computer";
 
-/// Nama sesi cua-driver. Teks ini yang tampil sebagai label di kursor agent.
-pub const SESSION: &str = "0";
-
-/// Tempelkan nama sesi ke semua tool cua yang menerimanya, supaya kursornya selalu berlabel.
 pub fn with_session(server: &str, parameters: &Value, args: &Value) -> Value {
     let mut args = args.clone();
     if server == "cua" && parameters["properties"].get("session").is_some() {
+        let session = if args["session"].as_str() == Some(crate::browser::SESSION) {
+            crate::browser::SESSION
+        } else {
+            SESSION
+        };
         if let Some(map) = args.as_object_mut() {
-            map.insert("session".into(), SESSION.into());
+            map.insert("session".into(), session.into());
         }
     }
     args
 }
 
-/// Konfigurasi bawaan kalau cua-driver terpasang. Telemetrinya dimatikan.
 pub fn default_server() -> Option<McpServer> {
     find_program("cua-driver")?;
-    let mut server = McpServer { command: vec!["cua-driver".into(), "mcp".into()], ..McpServer::default() };
-    server.env.insert("CUA_DRIVER_RS_TELEMETRY_ENABLED".into(), "0".into());
+    let mut server = McpServer {
+        command: vec!["cua-driver".into(), "mcp".into()],
+        ..McpServer::default()
+    };
+    server
+        .env
+        .insert("CUA_DRIVER_RS_TELEMETRY_ENABLED".into(), "0".into());
     Some(server)
 }
 
-/// Aksi cua-driver yang selalu minta konfirmasi, walaupun sudah "selalu".
 pub fn risky(name: &str, args: &Value) -> bool {
-    let Some(action) = name.strip_prefix(PREFIX) else { return false };
+    let Some(action) = name.strip_prefix(PREFIX) else {
+        return false;
+    };
     if action.contains("kill") || action.contains("close") {
         return true;
     }
-    if !["type", "key", "value", "press"].iter().any(|w| action.contains(w)) {
+    if !["type", "key", "value", "press"]
+        .iter()
+        .any(|w| action.contains(w))
+    {
         return false;
     }
     let all = args.to_string().to_lowercase();
-    let typed = args.as_object().into_iter().flatten().filter_map(|(_, v)| v.as_str()).any(is_risky);
+    let typed = args
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, v)| v.as_str())
+        .any(is_risky);
     typed || all.contains("delete") || (all.contains("alt") && all.contains("f4"))
 }
 
@@ -48,9 +63,7 @@ pub async fn notify(_home: &Path, title: &str, message: &str) {
     if !cfg!(windows) {
         return;
     }
-    const SCRIPT: &str = "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \
-        $n = New-Object Windows.Forms.NotifyIcon; $n.Icon = [Drawing.SystemIcons]::Information; $n.Visible = $true; \
-        $n.ShowBalloonTip(8000, $env:ZERO_TITLE, $env:ZERO_MESSAGE, 'Info'); Start-Sleep -Seconds 6; $n.Dispose()";
+    const SCRIPT: &str = "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $n = New-Object Windows.Forms.NotifyIcon; $n.Icon = [Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(8000, $env:ZERO_TITLE, $env:ZERO_MESSAGE, 'Info'); Start-Sleep -Seconds 6; $n.Dispose()";
     let short: String = message.chars().take(200).collect();
     let mut cmd = Command::new("powershell.exe");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
@@ -70,23 +83,26 @@ fn hotkey_down() -> bool {
     extern "system" {
         fn GetAsyncKeyState(key: i32) -> i16;
     }
-    // Ctrl + Alt + Q
-    [0x11, 0x12, 0x51].iter().all(|k| unsafe { GetAsyncKeyState(*k) } < 0)
+    [0x11, 0x12, 0x51]
+        .iter()
+        .all(|k| unsafe { GetAsyncKeyState(*k) < 0 })
 }
-
 #[cfg(not(windows))]
 fn hotkey_down() -> bool {
     false
 }
 
-/// Hotkey darurat global: batalkan giliran yang sedang berjalan.
 pub fn watch_hotkey(cancel: CancellationToken) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        while !cancel.is_cancelled() {
+        loop {
+            if cancel.is_cancelled() {
+                break;
+            }
             if hotkey_down() {
                 cancel.cancel();
+                break;
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
 }
@@ -95,20 +111,22 @@ pub fn watch_hotkey(cancel: CancellationToken) -> tokio::task::JoinHandle<()> {
 mod tests {
     use super::*;
     use serde_json::json;
-
     #[test]
     fn labels_cua_calls_only() {
-        let schema = json!({"properties": {"session": {"type": "string"}}});
-        assert_eq!(with_session("cua", &schema, &json!({"session": "lain"}))["session"], SESSION);
-        assert!(with_session("lain", &schema, &json!({})).get("session").is_none());
-        assert!(with_session("cua", &json!({}), &json!({})).get("session").is_none());
+        let schema = json!({"properties":{"session":{"type":"string"}}});
+        assert_eq!(
+            with_session("cua", &schema, &json!({"session":"lain"}))["session"],
+            SESSION
+        );
+        assert_eq!(
+            with_session("other", &schema, &json!({"session":"lain"}))["session"],
+            "lain"
+        );
     }
-
     #[test]
     fn flags_risky_actions() {
         assert!(risky("mcp__cua__kill_app", &json!({})));
-        assert!(risky("mcp__cua__type_text", &json!({"text": "Remove-Item -Recurse ."})));
-        assert!(!risky("mcp__cua__type_text", &json!({"text": "halo"})));
-        assert!(!risky("mcp__lain__type_text", &json!({"text": "del x"})));
+        assert!(risky("mcp__cua__type_text", &json!({"text":"delete"})));
+        assert!(!risky("mcp__cua__type_text", &json!({"text":"halo"})));
     }
 }

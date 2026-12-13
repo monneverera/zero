@@ -2,7 +2,10 @@
 //! Hanya mencakup write_file dan edit_file, BUKAN perubahan lewat shell.
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::{Path, PathBuf}};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Entry {
@@ -22,12 +25,25 @@ fn seqs(dir: &Path) -> Vec<u64> {
     v
 }
 
-pub fn record(dir: &Path, turn: u64, path: &Path, before: Option<&[u8]>, after: &[u8]) -> Result<()> {
+pub fn record(
+    dir: &Path,
+    turn: u64,
+    path: &Path,
+    before: Option<&[u8]>,
+    after: &[u8],
+) -> Result<()> {
     fs::create_dir_all(dir)?;
     let seq = seqs(dir).last().map_or(1, |n| n + 1);
-    fs::write(dir.join(format!("{seq}.before")), before.unwrap_or_default())?;
+    fs::write(
+        dir.join(format!("{seq}.before")),
+        before.unwrap_or_default(),
+    )?;
     fs::write(dir.join(format!("{seq}.after")), after)?;
-    let entry = Entry { turn, path: path.to_path_buf(), existed: before.is_some() };
+    let entry = Entry {
+        turn,
+        path: path.to_path_buf(),
+        existed: before.is_some(),
+    };
     fs::write(dir.join(format!("{seq}.json")), serde_json::to_vec(&entry)?)?;
     Ok(())
 }
@@ -51,7 +67,10 @@ pub fn undo(dir: &Path) -> Result<Vec<String>> {
         let after = fs::read(dir.join(format!("{seq}.after")))?;
         let current = fs::read(&entry.path).ok();
         if current.as_deref() != Some(after.as_slice()) {
-            report.push(format!("DILEWATI (sudah berubah lagi): {}", entry.path.display()));
+            report.push(format!(
+                "DILEWATI (sudah berubah lagi): {}",
+                entry.path.display()
+            ));
         } else if entry.existed {
             fs::write(&entry.path, fs::read(dir.join(format!("{seq}.before")))?)?;
             report.push(format!("dikembalikan: {}", entry.path.display()));

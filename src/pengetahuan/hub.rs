@@ -14,7 +14,12 @@ const MAX_FILES: usize = 200;
 const MAX_BYTES: u64 = 5_000_000;
 
 fn valid(name: &str) -> Result<()> {
-    if name.is_empty() || name.len() > 64 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         bail!("nama skill hanya huruf, angka, - dan _");
     }
     Ok(())
@@ -43,7 +48,11 @@ pub fn audit(dir: &Path) -> Result<Vec<String>> {
     files(dir, &mut list)?;
     let mut out = Vec::new();
     for path in list {
-        let name = path.strip_prefix(dir).unwrap_or(&path).display().to_string();
+        let name = path
+            .strip_prefix(dir)
+            .unwrap_or(&path)
+            .display()
+            .to_string();
         let Ok(text) = fs::read_to_string(&path) else {
             out.push(format!("{name}: file biner atau bukan UTF-8"));
             continue;
@@ -97,11 +106,20 @@ fn install_from(home: &Path, source: &str, temp: &Path, force: bool) -> Result<S
         bail!("tidak ada SKILL.md di situ");
     }
     let last = sub.rsplit('/').find(|s| !s.is_empty()).map(String::from);
-    let from_url = base.trim_end_matches('/').rsplit('/').next().unwrap_or("").trim_end_matches(".git");
+    let from_url = base
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(".git");
     let name = match last {
         Some(n) => n,
         None if base.starts_with("https://") => from_url.to_string(),
-        None => dir.file_name().and_then(|n| n.to_str()).ok_or_else(|| anyhow!("nama folder"))?.to_string(),
+        None => dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| anyhow!("nama folder"))?
+            .to_string(),
     };
     valid(&name)?;
     let target = home.join("skills").join(&name);
@@ -110,11 +128,18 @@ fn install_from(home: &Path, source: &str, temp: &Path, force: bool) -> Result<S
     }
     let findings = audit(&dir)?;
     if !findings.is_empty() && !force {
-        bail!("audit menemukan:\n{}\nBaca dulu; kalau yakin, ulangi dengan --force", findings.join("\n"));
+        bail!(
+            "audit menemukan:\n{}\nBaca dulu; kalau yakin, ulangi dengan --force",
+            findings.join("\n")
+        );
     }
     let mut list = Vec::new();
     files(&dir, &mut list)?;
-    let size: u64 = list.iter().filter_map(|p| fs::metadata(p).ok()).map(|m| m.len()).sum();
+    let size: u64 = list
+        .iter()
+        .filter_map(|p| fs::metadata(p).ok())
+        .map(|m| m.len())
+        .sum();
     if size > MAX_BYTES {
         bail!("skill lebih dari 5 MB");
     }
@@ -132,7 +157,8 @@ fn install_from(home: &Path, source: &str, temp: &Path, force: bool) -> Result<S
 pub fn update(home: &Path, name: &str, description: &str, body: &str) -> Result<String> {
     valid(name)?;
     let path = home.join("skills").join(name).join("SKILL.md");
-    let old = fs::read_to_string(&path).map_err(|_| anyhow!("skill '{name}' tidak ada di folder user"))?;
+    let old = fs::read_to_string(&path)
+        .map_err(|_| anyhow!("skill '{name}' tidak ada di folder user"))?;
     fs::write(path.with_file_name(format!("SKILL.{}.bak", now_ms())), old)?;
     let about = description.replace('\n', " ");
     fs::write(path, format!("---\ndescription: {about}\n---\n\n{body}\n"))?;
@@ -142,7 +168,10 @@ pub fn update(home: &Path, name: &str, description: &str, body: &str) -> Result<
 type Stats = BTreeMap<String, (u64, u64)>;
 
 fn stats(home: &Path) -> Stats {
-    fs::read(home.join("skill-stats.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    fs::read(home.join("skill-stats.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
 }
 
 /// Catat pemakaian: (jumlah, terakhir dipakai ms).
@@ -172,7 +201,10 @@ pub fn curator_report(home: &Path, root: &Path) -> String {
     if lines.is_empty() {
         "belum ada skill".into()
     } else {
-        format!("{}\n/curator archive <nama> untuk menyimpan ke arsip", lines.join("\n"))
+        format!(
+            "{}\n/curator archive <nama> untuk menyimpan ke arsip",
+            lines.join("\n")
+        )
     }
 }
 
@@ -181,7 +213,8 @@ pub fn archive(home: &Path, name: &str) -> Result<String> {
     let from = home.join("skills").join(name);
     let dir = home.join("skills-archive");
     fs::create_dir_all(&dir)?;
-    fs::rename(&from, dir.join(format!("{name}-{}", now_ms()))).with_context(|| format!("gagal mengarsipkan {name}"))?;
+    fs::rename(&from, dir.join(format!("{name}-{}", now_ms())))
+        .with_context(|| format!("gagal mengarsipkan {name}"))?;
     Ok(format!("{name} dipindah ke {}", dir.display()))
 }
 

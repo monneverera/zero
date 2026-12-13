@@ -41,10 +41,16 @@ mod tests {
 
     #[test]
     fn masks_common_secrets() {
-        let r = redact("API_KEY=abcdef123456 x = \"sk-aaaaaaaaaaaaaaaaaaaa\" my-own-key-99", &["my-own-key-99".into()]);
+        let r = redact(
+            "API_KEY=abcdef123456 x = \"sk-aaaaaaaaaaaaaaaaaaaa\" my-own-key-99",
+            &["my-own-key-99".into()],
+        );
         assert!(!r.contains("abcdef123456"));
         assert!(!r.contains("sk-aaaa"));
         assert!(!r.contains("my-own-key-99"));
-        assert_eq!(redact("let token = next_token();", &[]), "let token = next_token();");
+        assert_eq!(
+            redact("let token = next_token();", &[]),
+            "let token = next_token();"
+        );
     }
 }

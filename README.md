@@ -72,6 +72,22 @@ default_profile = "default"
 max_steps = 40
 budget_usd = 2.0            # batas biaya per sesi (butuh harga di profil)
 
+[browser]
+enabled = false
+engine = "brave"
+headed = false
+session = "zero"
+# executable_path = "C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe"
+# agent_browser_path = "agent-browser"
+# profile = "C:/Users/nama/.zero/browser_profile"
+browser_args = "--disable-blink-features=AutomationControlled"
+timeout_secs = 30
+max_snapshot_chars = 12000
+# screenshot_dir = "screenshots"
+auto_highlight = true
+allowed_domains = []
+blocked_domains = []
+
 [permissions]               # allow | ask | deny
 write_file = "ask"
 edit_file = "ask"

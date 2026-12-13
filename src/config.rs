@@ -3,7 +3,11 @@
 use crate::permission::Mode;
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::{Path, PathBuf}};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -79,6 +83,46 @@ pub struct TelegramConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
+pub struct BrowserConfig {
+    pub enabled: bool,
+    pub engine: String,
+    pub headed: bool,
+    pub session: String,
+    pub executable_path: Option<PathBuf>,
+    pub agent_browser_path: Option<PathBuf>,
+    pub profile: Option<PathBuf>,
+    pub browser_args: Option<String>,
+    pub timeout_secs: u64,
+    pub max_snapshot_chars: usize,
+    pub screenshot_dir: Option<PathBuf>,
+    pub auto_highlight: bool,
+    pub allowed_domains: Vec<String>,
+    pub blocked_domains: Vec<String>,
+}
+
+impl Default for BrowserConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            engine: "brave".into(),
+            headed: false,
+            session: "zero".into(),
+            executable_path: None,
+            agent_browser_path: None,
+            profile: None,
+            browser_args: Some("--disable-blink-features=AutomationControlled".into()),
+            timeout_secs: 30,
+            max_snapshot_chars: 12_000,
+            screenshot_dir: None,
+            auto_highlight: true,
+            allowed_domains: Vec::new(),
+            blocked_domains: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
     pub default_profile: String,
     pub max_steps: usize,
@@ -102,8 +146,11 @@ pub struct Config {
     /// Folder tambahan dari --project; tidak dibaca dari file config.
     #[serde(skip)]
     pub folders: Vec<PathBuf>,
-    /// Kontrol komputer (Windows).
+    #[serde(default)]
     pub computer: bool,
+    /// Browser automation; details in [browser].
+    #[serde(default)]
+    pub browser: BrowserConfig,
     /// Bebas akses semua folder (false = kunci ke folder kerja + folders).
     pub unrestricted_fs: bool,
     pub api_port: u16,
@@ -134,6 +181,7 @@ impl Default for Config {
             moa: Vec::new(),
             folders: Vec::new(),
             computer: true,
+            browser: BrowserConfig::default(),
             unrestricted_fs: true,
             api_port: 7717,
             telegram: None,
@@ -160,7 +208,9 @@ pub fn home() -> Result<PathBuf> {
     if let Some(dir) = std::env::var_os("ZERO_HOME") {
         return Ok(PathBuf::from(dir));
     }
-    dirs::home_dir().map(|h| h.join(".zero")).ok_or_else(|| anyhow!("folder home tidak ditemukan"))
+    dirs::home_dir()
+        .map(|h| h.join(".zero"))
+        .ok_or_else(|| anyhow!("folder home tidak ditemukan"))
 }
 
 pub fn path() -> Result<PathBuf> {
@@ -194,6 +244,7 @@ pub fn set_last_model(home: &Path, profile: &str, model: &str) -> std::io::Resul
 }
 
 impl Config {
+    /// Muat config global dari TOML; unknown/missing fields mengambil default serde.
     pub fn load_global() -> Result<Self> {
         let p = path()?;
         if !p.exists() {
@@ -244,16 +295,23 @@ impl Config {
 
     pub fn permission(&self, tool: &str) -> Permission {
         // "mcp__server" berlaku untuk semua tool server itu.
-        let server = tool.strip_prefix("mcp__").and_then(|rest| rest.split("__").next());
+        let server = tool
+            .strip_prefix("mcp__")
+            .and_then(|rest| rest.split("__").next());
         let by_server = server.and_then(|s| self.permissions.get(&format!("mcp__{s}")));
-        self.permissions.get(tool).or(by_server).copied().unwrap_or(match tool {
-            "clarify" | "iot_list" | "iot_read" | "read_file" | "list_dir" | "find_files" | "search_text" | "todo_write" | "git_read" | "repo_map"
-            | "process_log" | "history_search" | "skill_load" | "view_image" | "note_add" | "note_search"
-            | "set_workdir" | "tool_list" | "task_add" | "task_list" | "task_done" | "expense_add" | "expense_summary" | "github_read" | "subagent" | "window_list" | "system_info" => {
-                Permission::Allow
-            }
-            _ => Permission::Ask,
-        })
+        self.permissions
+            .get(tool)
+            .or(by_server)
+            .copied()
+            .unwrap_or(match tool {
+                "clarify" | "iot_list" | "iot_read" | "read_file" | "list_dir" | "find_files"
+                | "search_text" | "todo_write" | "git_read" | "repo_map" | "process_log"
+                | "history_search" | "skill_load" | "view_image" | "note_add" | "note_search"
+                | "set_workdir" | "tool_list" | "task_add" | "task_list" | "task_done"
+                | "expense_add" | "expense_summary" | "github_read" | "subagent"
+                | "window_list" | "system_info" => Permission::Allow,
+                _ => Permission::Ask,
+            })
     }
 
     pub fn profile(&self, name: &str) -> Result<&Profile> {
@@ -266,6 +324,20 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_config_defaults_and_legacy_config() {
+        let c: Config = toml::from_str("default_profile='default'").unwrap();
+        assert!(!c.browser.enabled);
+        assert_eq!(c.browser.engine, "brave");
+        assert!(!c.browser.headed);
+        let c: Config = toml::from_str("default_profile='default'\n[browser]\nenabled=true\nengine='chrome'\nheaded=true\nsession='work'\ntimeout_secs=17\nallowed_domains=['example.com']").unwrap();
+        assert!(c.browser.enabled && c.browser.headed);
+        assert_eq!(c.browser.engine, "chrome");
+        assert_eq!(c.browser.session, "work");
+        assert_eq!(c.browser.timeout_secs, 17);
+        assert_eq!(c.browser.allowed_domains, ["example.com"]);
+    }
 
     #[test]
     fn last_profile_roundtrip() {

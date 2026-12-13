@@ -1,6 +1,19 @@
 use anyhow::{bail, Result};
-use std::{io::{self, Write}, path::Path, sync::Arc};
-use zero::{agent::Agent, computer, daemon, mcp, plugins, telegram, config::{self, Config, Profile, SearchConfig, TelegramConfig}, eval, llm::HttpLlm, secrets, session::Session, tui};
+use std::{
+    io::{self, Write},
+    path::Path,
+    sync::Arc,
+};
+use zero::{
+    agent::Agent,
+    computer,
+    config::{self, Config, Profile, SearchConfig, TelegramConfig},
+    daemon, eval,
+    llm::HttpLlm,
+    mcp, plugins, secrets,
+    session::Session,
+    telegram, tui,
+};
 
 const HELP: &str = "zero - agent 0
 
@@ -85,7 +98,9 @@ async fn main() -> Result<()> {
         Some("setup-search") => return setup_search().await,
         Some("setup-telegram") => return setup_telegram(),
         Some("daemon") => return daemon::run(std::env::current_dir()?).await,
-        Some("telegram") => return telegram::serve(std::env::current_dir()?, Default::default()).await,
+        Some("telegram") => {
+            return telegram::serve(std::env::current_dir()?, Default::default()).await
+        }
         Some("plugins") => {
             println!("{}", plugins::list(&config::home()?).join("\n"));
             return Ok(());
@@ -119,7 +134,14 @@ async fn main() -> Result<()> {
                 Some("install") => println!("{}", zero::hub::install(&home, value, force)?),
                 Some("audit") => {
                     let found = zero::hub::audit(Path::new(value))?;
-                    println!("{}", if found.is_empty() { "tidak ada temuan".into() } else { found.join("\n") });
+                    println!(
+                        "{}",
+                        if found.is_empty() {
+                            "tidak ada temuan".into()
+                        } else {
+                            found.join("\n")
+                        }
+                    );
                 }
                 Some("remove") => println!("{}", zero::hub::archive(&home, value)?),
                 _ => {
@@ -188,7 +210,9 @@ async fn main() -> Result<()> {
             if let Some(m) = &mode {
                 config.approval = match zero::permission::Mode::parse(m) {
                     Some(m) if m != zero::permission::Mode::Off => m,
-                    _ => bail!("--mode: manual, smart, atau yolo (off hanya lewat /security di TUI)"),
+                    _ => {
+                        bail!("--mode: manual, smart, atau yolo (off hanya lewat /security di TUI)")
+                    }
                 };
             }
             let profile = profile.unwrap_or_else(|| config.default_profile.clone());
@@ -240,17 +264,36 @@ async fn main() -> Result<()> {
     let llm = Arc::new(HttpLlm::new(config.request_timeout_secs)?);
     let theme = config.theme.clone();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let agent = Agent::new(config, llm, root.clone(), home.clone(), session, profile, tx);
+    let agent = Agent::new(
+        config,
+        llm,
+        root.clone(),
+        home.clone(),
+        session,
+        profile,
+        tx,
+    );
     tui::run(agent, rx, home, root, theme).await
 }
 
 fn ask(label: &str, default: &str) -> Result<String> {
-    print!("{label}{}: ", if default.is_empty() { String::new() } else { format!(" [{default}]") });
+    print!(
+        "{label}{}: ",
+        if default.is_empty() {
+            String::new()
+        } else {
+            format!(" [{default}]")
+        }
+    );
     io::stdout().flush()?;
     let mut s = String::new();
     io::stdin().read_line(&mut s)?;
     let s = s.trim();
-    Ok(if s.is_empty() { default.to_string() } else { s.to_string() })
+    Ok(if s.is_empty() {
+        default.to_string()
+    } else {
+        s.to_string()
+    })
 }
 
 fn setup_telegram() -> Result<()> {
@@ -264,7 +307,10 @@ fn setup_telegram() -> Result<()> {
     let ids = ask("Chat id yang diizinkan (pisahkan koma)", "")?;
     let mut allowed_chats = Vec::new();
     for id in ids.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-        allowed_chats.push(id.parse().map_err(|_| anyhow::anyhow!("chat id salah: {id}"))?);
+        allowed_chats.push(
+            id.parse()
+                .map_err(|_| anyhow::anyhow!("chat id salah: {id}"))?,
+        );
     }
     cfg.telegram = Some(TelegramConfig { allowed_chats });
     cfg.save()?;
@@ -274,7 +320,11 @@ fn setup_telegram() -> Result<()> {
 
 async fn setup_search() -> Result<()> {
     let mut cfg = Config::load_global()?;
-    let provider = ask("Provider pencarian (9router / model / tavily / brave / searxng)", "9router")?.to_lowercase();
+    let provider = ask(
+        "Provider pencarian (9router / model / tavily / brave / searxng)",
+        "9router",
+    )?
+    .to_lowercase();
     if !["9router", "model", "tavily", "brave", "searxng"].contains(&provider.as_str()) {
         bail!("provider tidak dikenal: {provider}");
     }
@@ -286,7 +336,11 @@ async fn setup_search() -> Result<()> {
     } else {
         None
     };
-    let secret = if router { "websearch-router" } else { "websearch" };
+    let secret = if router {
+        "websearch-router"
+    } else {
+        "websearch"
+    };
     if provider != "searxng" {
         let key = rpassword::prompt_password("API key (tidak tampil, kosong = tetap/tanpa): ")?;
         if !key.trim().is_empty() {
@@ -295,7 +349,11 @@ async fn setup_search() -> Result<()> {
     }
     let mut model = None;
     if let (true, Some(base)) = (router, &url) {
-        let path = if provider == "9router" { "models/web" } else { "models" };
+        let path = if provider == "9router" {
+            "models/web"
+        } else {
+            "models"
+        };
         let mut req = reqwest::Client::new()
             .get(format!("{}/{path}", base.trim_end_matches('/')))
             .timeout(std::time::Duration::from_secs(15));
@@ -317,14 +375,25 @@ async fn setup_search() -> Result<()> {
             .filter(|m| provider == "model" || m["kind"] == "webSearch")
             .filter_map(|m| m["id"].as_str())
             .collect();
-        println!("Tersedia: {}", if ids.is_empty() { "(tidak ada)".into() } else { ids.join(", ") });
+        println!(
+            "Tersedia: {}",
+            if ids.is_empty() {
+                "(tidak ada)".into()
+            } else {
+                ids.join(", ")
+            }
+        );
         let chosen = ask("Model/provider pencarian", "")?;
         if chosen.is_empty() {
             bail!("wajib diisi");
         }
         model = Some(chosen);
     }
-    cfg.search = Some(SearchConfig { provider, url, model });
+    cfg.search = Some(SearchConfig {
+        provider,
+        url,
+        model,
+    });
     cfg.save()?;
     println!("Pencarian web tersimpan. Coba: zero run \"cari berita terbaru Rust\" --yes");
     Ok(())
@@ -335,21 +404,32 @@ fn setup(name: &str) -> Result<()> {
     let old = cfg.profiles.get(name).cloned();
     let base_url = ask(
         "Base URL",
-        old.as_ref().map_or("https://api.openai.com/v1", |p| p.base_url.as_str()),
+        old.as_ref()
+            .map_or("https://api.openai.com/v1", |p| p.base_url.as_str()),
     )?;
     let model = ask("Model", old.as_ref().map_or("", |p| p.model.as_str()))?;
     if model.is_empty() {
         bail!("model wajib diisi");
     }
-    if base_url.starts_with("http://") && !base_url.contains("localhost") && !base_url.contains("127.0.0.1") {
+    if base_url.starts_with("http://")
+        && !base_url.contains("localhost")
+        && !base_url.contains("127.0.0.1")
+    {
         println!("PERINGATAN: http:// mengirim API key tanpa enkripsi.");
     }
-    let price_input = ask("Harga input USD per 1 juta token (boleh kosong)", "")?.parse().ok();
-    let price_output = ask("Harga output USD per 1 juta token (boleh kosong)", "")?.parse().ok();
-    let context_window = ask("Ukuran konteks model dalam token (boleh kosong = 128000)", "")?
+    let price_input = ask("Harga input USD per 1 juta token (boleh kosong)", "")?
         .parse()
-        .ok()
-        .or_else(|| old.as_ref().and_then(|p| p.context_window));
+        .ok();
+    let price_output = ask("Harga output USD per 1 juta token (boleh kosong)", "")?
+        .parse()
+        .ok();
+    let context_window = ask(
+        "Ukuran konteks model dalam token (boleh kosong = 128000)",
+        "",
+    )?
+    .parse()
+    .ok()
+    .or_else(|| old.as_ref().and_then(|p| p.context_window));
     let key = rpassword::prompt_password("API key (tidak tampil, kosong = tetap): ")?;
     if !key.trim().is_empty() {
         secrets::set(name, key.trim())?;
@@ -378,22 +458,39 @@ async fn doctor() -> Result<()> {
     let cfg = Config::load(&std::env::current_dir()?)?;
     println!("config : {}", config::path()?.display());
     println!("data   : {}", config::home()?.display());
-    let shell = if cfg!(windows) { "powershell.exe" } else { "sh" };
+    let shell = if cfg!(windows) {
+        "powershell.exe"
+    } else {
+        "sh"
+    };
     let ok = std::process::Command::new(shell)
-        .args(if cfg!(windows) { ["-Command", "exit 0"] } else { ["-c", "exit 0"] })
+        .args(if cfg!(windows) {
+            ["-Command", "exit 0"]
+        } else {
+            ["-c", "exit 0"]
+        })
         .status()
         .is_ok_and(|s| s.success());
     println!("shell  : {shell} {}", if ok { "OK" } else { "GAGAL" });
-    let cua = if computer::default_server().is_some() { "ada" } else { "belum terpasang" };
+    let cua = if computer::default_server().is_some() {
+        "ada"
+    } else {
+        "belum terpasang"
+    };
     println!("cua    : {cua}");
     for program in ["pio", "arduino-cli"] {
         let found = zero::lsp::find_program(program).is_some();
-        println!("{program} : {}", if found { "ada" } else { "belum terpasang" });
+        println!(
+            "{program} : {}",
+            if found { "ada" } else { "belum terpasang" }
+        );
     }
     if cfg.profiles.is_empty() {
         println!("profil : belum ada (zero setup)");
     }
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()?;
     for (name, p) in &cfg.profiles {
         let key = secrets::keys(name).into_iter().next();
         let mut req = client.get(format!("{}/models", p.base_url.trim_end_matches('/')));

@@ -1,5 +1,9 @@
 //! Daemon: jadwal, pemantau file, pengingat, API lokal, dan bot Telegram.
-use crate::{assistant, computer, config, iot, runner, session::{now_ms, Session}, telegram};
+use crate::{
+    assistant, computer, config, iot, runner,
+    session::{now_ms, Session},
+    telegram,
+};
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::Local;
 use ignore::WalkBuilder;
@@ -66,7 +70,10 @@ pub fn jobs(home: &Path) -> Result<Vec<Job>> {
 }
 
 pub fn paused_jobs(home: &Path) -> Vec<String> {
-    fs::read(home.join("jobs-paused.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    fs::read(home.join("jobs-paused.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
 }
 
 pub fn pause_job(home: &Path, name: &str, on: bool) -> Result<()> {
@@ -97,14 +104,22 @@ fn snapshot(path: &Path) -> (u64, u128, u64) {
     let mut out = (0, 0, 0);
     let walk = WalkBuilder::new(path)
         .require_git(false)
-        .filter_entry(|e| !matches!(e.file_name().to_str(), Some(".git" | ".zero" | "target" | "node_modules")))
+        .filter_entry(|e| {
+            !matches!(
+                e.file_name().to_str(),
+                Some(".git" | ".zero" | "target" | "node_modules")
+            )
+        })
         .build();
     for entry in walk.flatten().take(20_000) {
         let Ok(meta) = entry.metadata() else { continue };
         if meta.is_file() {
             out.0 += 1;
             out.2 += meta.len();
-            let t = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+            let t = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
             out.1 = out.1.max(t.map_or(0, |d| d.as_millis()));
         }
     }
@@ -120,7 +135,10 @@ struct Daemon {
 impl Daemon {
     async fn alert(&self, title: &str, message: &str) {
         computer::notify(&self.home, title, message).await;
-        let chats = config::Config::load_global().ok().and_then(|c| c.telegram).map(|t| t.allowed_chats);
+        let chats = config::Config::load_global()
+            .ok()
+            .and_then(|c| c.telegram)
+            .map(|t| t.allowed_chats);
         for chat in chats.unwrap_or_default() {
             let _ = telegram::send(chat, &format!("{title}\n{message}")).await;
         }
@@ -133,8 +151,19 @@ impl Daemon {
         }
         let root = job.cwd.clone().unwrap_or_else(|| self.root.clone());
         let _guard = self.gate.lock().await;
-        println!("{} menjalankan job {}", Local::now().format("%H:%M"), job.name);
-        let result = runner::run(root, None, Session::default(), job.prompt.clone(), job.allow.clone()).await;
+        println!(
+            "{} menjalankan job {}",
+            Local::now().format("%H:%M"),
+            job.name
+        );
+        let result = runner::run(
+            root,
+            None,
+            Session::default(),
+            job.prompt.clone(),
+            job.allow.clone(),
+        )
+        .await;
         let output = match result {
             Ok(d) if d.ok => d.output,
             Ok(d) => format!("tidak selesai: {}", d.output),
@@ -142,7 +171,11 @@ impl Daemon {
         };
         let dir = self.home.join("jobs-log");
         let _ = fs::create_dir_all(&dir);
-        let safe: String = job.name.chars().filter(|c| c.is_alphanumeric() || *c == '-').collect();
+        let safe: String = job
+            .name
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '-')
+            .collect();
         let _ = fs::write(dir.join(format!("{safe}-{}.md", now_ms())), &output);
         self.alert(&format!("zero: {}", job.name), &output).await;
         output
@@ -150,8 +183,10 @@ impl Daemon {
 
     async fn schedule(&self) {
         let state_path = self.home.join("jobs-state.json");
-        let mut state: HashMap<String, String> =
-            fs::read(&state_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut state: HashMap<String, String> = fs::read(&state_path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         let mut watched: HashMap<String, (u64, u128, u64)> = HashMap::new();
         loop {
             for text in assistant::due_reminders(&self.home) {
@@ -185,7 +220,10 @@ impl Daemon {
                 }
                 if let Some(path) = &job.watch {
                     let snap = snapshot(path);
-                    if watched.insert(job.name.clone(), snap).is_some_and(|old| old != snap) {
+                    if watched
+                        .insert(job.name.clone(), snap)
+                        .is_some_and(|old| old != snap)
+                    {
                         due = true;
                     }
                 }
@@ -225,7 +263,9 @@ pub fn api_token(home: &Path) -> Result<String> {
 }
 
 /// (method, path, header, body)
-async fn read_request(stream: &mut TcpStream) -> Result<(String, String, HashMap<String, String>, Vec<u8>)> {
+async fn read_request(
+    stream: &mut TcpStream,
+) -> Result<(String, String, HashMap<String, String>, Vec<u8>)> {
     let mut data = Vec::new();
     let mut buf = [0u8; 4096];
     let end = loop {
@@ -243,14 +283,20 @@ async fn read_request(stream: &mut TcpStream) -> Result<(String, String, HashMap
     };
     let head = String::from_utf8_lossy(&data[..end]).into_owned();
     let mut lines = head.lines();
-    let mut first = lines.next().ok_or_else(|| anyhow!("kosong"))?.split_whitespace();
+    let mut first = lines
+        .next()
+        .ok_or_else(|| anyhow!("kosong"))?
+        .split_whitespace();
     let method = first.next().unwrap_or("").to_string();
     let path = first.next().unwrap_or("").to_string();
     let headers: HashMap<String, String> = lines
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string()))
         .collect();
-    let length: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let length: usize = headers
+        .get("content-length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     if length > 1_000_000 {
         bail!("body terlalu besar");
     }
@@ -276,13 +322,19 @@ async fn handle(d: Arc<Daemon>, token: String, mut stream: TcpStream) -> Result<
         ("200 OK", json!({"ok": true, "jobs": names}))
     } else if method == "POST" && path == "/run" {
         let v: Value = serde_json::from_slice(&body)?;
-        let prompt = v["prompt"].as_str().ok_or_else(|| anyhow!("'prompt' wajib"))?.to_string();
+        let prompt = v["prompt"]
+            .as_str()
+            .ok_or_else(|| anyhow!("'prompt' wajib"))?
+            .to_string();
         let _guard = d.gate.lock().await;
         let done = runner::run(d.root.clone(), None, Session::default(), prompt, vec![]).await?;
         ("200 OK", json!({"ok": done.ok, "output": done.output}))
     } else if method == "POST" && path.starts_with("/hook/") {
         let name = path.trim_start_matches("/hook/").to_string();
-        match jobs(&d.home)?.into_iter().find(|j| j.webhook && j.name == name) {
+        match jobs(&d.home)?
+            .into_iter()
+            .find(|j| j.webhook && j.name == name)
+        {
             Some(job) => {
                 let d = d.clone();
                 tokio::spawn(async move {
@@ -290,7 +342,10 @@ async fn handle(d: Arc<Daemon>, token: String, mut stream: TcpStream) -> Result<
                 });
                 ("202 Accepted", json!({"ok": true}))
             }
-            None => ("404 Not Found", json!({"error": "job tidak ada atau webhook = false"})),
+            None => (
+                "404 Not Found",
+                json!({"error": "job tidak ada atau webhook = false"}),
+            ),
         }
     } else {
         ("404 Not Found", json!({"error": "tidak ada"}))
@@ -308,12 +363,20 @@ pub async fn run(root: PathBuf) -> Result<()> {
     let home = config::home()?;
     let cfg = config::Config::load(&root)?;
     let gate = Arc::new(Mutex::new(()));
-    let d = Arc::new(Daemon { home: home.clone(), root: root.clone(), gate: gate.clone() });
+    let d = Arc::new(Daemon {
+        home: home.clone(),
+        root: root.clone(),
+        gate: gate.clone(),
+    });
     let token = api_token(&home)?;
     let listener = TcpListener::bind(("127.0.0.1", cfg.api_port))
         .await
         .with_context(|| format!("port {} dipakai (daemon sudah jalan?)", cfg.api_port))?;
-    println!("daemon aktif. API http://127.0.0.1:{} (token di {})", cfg.api_port, home.join("api_token").display());
+    println!(
+        "daemon aktif. API http://127.0.0.1:{} (token di {})",
+        cfg.api_port,
+        home.join("api_token").display()
+    );
     let api = d.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
@@ -334,7 +397,11 @@ pub async fn run(root: PathBuf) -> Result<()> {
     }
     match iot::load(&home) {
         Ok(reg) if !reg.device.is_empty() => {
-            println!("memantau {} perangkat, {} aturan", reg.device.len(), reg.rule.len());
+            println!(
+                "memantau {} perangkat, {} aturan",
+                reg.device.len(),
+                reg.rule.len()
+            );
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
             tokio::spawn(iot::monitor(reg, tx));
             let alerter = d.clone();

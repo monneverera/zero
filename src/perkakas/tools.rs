@@ -38,9 +38,17 @@ fn check_command(root: &Path, kind: &str) -> Result<String> {
     }
     let has = |f: &str| root.join(f).is_file();
     let cmd = if has("Cargo.toml") {
-        if kind == "lint" { "cargo clippy --all-targets".into() } else { format!("cargo {kind}") }
+        if kind == "lint" {
+            "cargo clippy --all-targets".into()
+        } else {
+            format!("cargo {kind}")
+        }
     } else if has("package.json") {
-        if kind == "test" { "npm test".into() } else { format!("npm run {kind}") }
+        if kind == "test" {
+            "npm test".into()
+        } else {
+            format!("npm run {kind}")
+        }
     } else if has("go.mod") {
         match kind {
             "lint" => "go vet ./...".into(),
@@ -61,7 +69,13 @@ fn check_command(root: &Path, kind: &str) -> Result<String> {
 pub fn is_read_only(name: &str) -> bool {
     matches!(
         name,
-        "read_file" | "list_dir" | "find_files" | "search_text" | "git_read" | "repo_map" | "process_log"
+        "read_file"
+            | "list_dir"
+            | "find_files"
+            | "search_text"
+            | "git_read"
+            | "repo_map"
+            | "process_log"
     )
 }
 
@@ -101,7 +115,9 @@ pub fn schemas() -> Value {
 }
 
 fn arg<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
-    args[key].as_str().ok_or_else(|| anyhow!("argumen '{key}' wajib berupa string"))
+    args[key]
+        .as_str()
+        .ok_or_else(|| anyhow!("argumen '{key}' wajib berupa string"))
 }
 
 fn read_text(path: &Path) -> Result<String> {
@@ -125,7 +141,10 @@ fn normalize_path(path: &Path) -> PathBuf {
     for c in path.components() {
         match c {
             Component::ParentDir => {
-                if !matches!(out.components().next_back(), Some(Component::Prefix(_) | Component::RootDir) | None) {
+                if !matches!(
+                    out.components().next_back(),
+                    Some(Component::Prefix(_) | Component::RootDir) | None
+                ) {
                     out.pop();
                 }
             }
@@ -138,7 +157,15 @@ fn normalize_path(path: &Path) -> PathBuf {
 
 impl Tools {
     pub fn new(root: PathBuf, shell_timeout: Duration, lsp: Lsp) -> Self {
-        Self { root, extra: Vec::new(), unrestricted: false, shell_timeout, processes: Processes::default(), lsp, checkpoint: None }
+        Self {
+            root,
+            extra: Vec::new(),
+            unrestricted: false,
+            shell_timeout,
+            processes: Processes::default(),
+            lsp,
+            checkpoint: None,
+        }
     }
 
     pub fn in_workspace(&self, path: &str) -> bool {
@@ -156,8 +183,11 @@ impl Tools {
         if self.unrestricted {
             let expanded = if path == "~" {
                 dirs::home_dir().ok_or_else(|| anyhow!("folder home tidak ditemukan"))?
-            } else if let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")) {
-                dirs::home_dir().ok_or_else(|| anyhow!("folder home tidak ditemukan"))?.join(rest)
+            } else if let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\"))
+            {
+                dirs::home_dir()
+                    .ok_or_else(|| anyhow!("folder home tidak ditemukan"))?
+                    .join(rest)
             } else {
                 let p = Path::new(path);
                 if p.is_absolute() {
@@ -171,11 +201,18 @@ impl Tools {
         let outside = || anyhow!("di luar folder kerja: {path}");
         let p = Path::new(path);
         let base = if p.is_absolute() {
-            std::iter::once(&self.root).chain(&self.extra).find(|b| p.starts_with(b)).ok_or_else(outside)?
+            std::iter::once(&self.root)
+                .chain(&self.extra)
+                .find(|b| p.starts_with(b))
+                .ok_or_else(outside)?
         } else {
             &self.root
         };
-        let rel = if p.is_absolute() { p.strip_prefix(base).map_err(|_| outside())? } else { p };
+        let rel = if p.is_absolute() {
+            p.strip_prefix(base).map_err(|_| outside())?
+        } else {
+            p
+        };
         let mut clean = PathBuf::new();
         for c in rel.components() {
             match c {
@@ -205,7 +242,11 @@ impl Tools {
     fn plan_change(&self, name: &str, args: &Value) -> Result<(PathBuf, String, String)> {
         let path = self.resolve(arg(args, "path")?)?;
         if name == "write_file" {
-            let old = if path.exists() { read_text(&path).unwrap_or_default() } else { String::new() };
+            let old = if path.exists() {
+                read_text(&path).unwrap_or_default()
+            } else {
+                String::new()
+            };
             return Ok((path, old, arg(args, "content")?.to_string()));
         }
         let old = read_text(&path)?;
@@ -238,7 +279,11 @@ impl Tools {
                 diff(arg(args, "path")?, &old, &new)
             }
             "shell" | "process_start" => {
-                format!("[{}]\n{}", args["shell"].as_str().unwrap_or("default"), arg(args, "command")?)
+                format!(
+                    "[{}]\n{}",
+                    args["shell"].as_str().unwrap_or("default"),
+                    arg(args, "command")?
+                )
             }
             "check" => check_command(&self.root, arg(args, "kind")?)?,
             "git_write" => git::preview(&self.root, args)?,
@@ -246,7 +291,12 @@ impl Tools {
         })
     }
 
-    pub async fn run(&self, name: &str, args: &Value, cancel: &CancellationToken) -> Result<String> {
+    pub async fn run(
+        &self,
+        name: &str,
+        args: &Value,
+        cancel: &CancellationToken,
+    ) -> Result<String> {
         let id = || args["id"].as_u64().map(|i| i as u32);
         match name {
             "shell" => return self.shell(args, cancel).await,
@@ -256,17 +306,28 @@ impl Tools {
                 return Ok(format!("$ {command}\n{}", self.shell(&args, cancel).await?));
             }
             "process_start" => {
-                let n = self.processes.start(&self.root, arg(args, "command")?, args["shell"].as_str())?;
+                let n = self.processes.start(
+                    &self.root,
+                    arg(args, "command")?,
+                    args["shell"].as_str(),
+                )?;
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 return self.processes.log(n, 20);
             }
             "process_log" => {
                 return match id() {
-                    Some(i) => self.processes.log(i, args["lines"].as_u64().unwrap_or(100) as usize),
+                    Some(i) => self
+                        .processes
+                        .log(i, args["lines"].as_u64().unwrap_or(100) as usize),
                     None => Ok(self.processes.list()),
                 };
             }
-            "process_stop" => return self.processes.stop(id().ok_or_else(|| anyhow!("'id' wajib"))?).await,
+            "process_stop" => {
+                return self
+                    .processes
+                    .stop(id().ok_or_else(|| anyhow!("'id' wajib"))?)
+                    .await
+            }
             "lsp" => {
                 let path = self.resolve(arg(args, "path")?)?;
                 return tokio::select! {
@@ -288,7 +349,12 @@ impl Tools {
         WalkBuilder::new(start)
             .hidden(false)
             .require_git(false)
-            .filter_entry(|e| !matches!(e.file_name().to_str(), Some(".git" | ".zero" | "target" | "node_modules")))
+            .filter_entry(|e| {
+                !matches!(
+                    e.file_name().to_str(),
+                    Some(".git" | ".zero" | "target" | "node_modules")
+                )
+            })
             .build()
             .flatten()
             .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
@@ -296,7 +362,10 @@ impl Tools {
     }
 
     fn rel(&self, p: &Path) -> String {
-        p.strip_prefix(&self.root).unwrap_or(p).to_string_lossy().replace('\\', "/")
+        p.strip_prefix(&self.root)
+            .unwrap_or(p)
+            .to_string_lossy()
+            .replace('\\', "/")
     }
 
     fn run_sync(&self, name: &str, args: &Value) -> Result<String> {
@@ -340,7 +409,11 @@ impl Tools {
                     .filter(|p| glob.is_match(p))
                     .take(500)
                     .collect();
-                Ok(if hits.is_empty() { "tidak ada".into() } else { hits.join("\n") })
+                Ok(if hits.is_empty() {
+                    "tidak ada".into()
+                } else {
+                    hits.join("\n")
+                })
             }
             "search_text" => {
                 let re = Regex::new(arg(args, "pattern")?)?;
@@ -356,12 +429,19 @@ impl Tools {
                         }
                     }
                 }
-                Ok(if hits.is_empty() { "tidak ada".into() } else { hits.join("\n") })
+                Ok(if hits.is_empty() {
+                    "tidak ada".into()
+                } else {
+                    hits.join("\n")
+                })
             }
             "repo_map" => {
                 let start = self.resolve(args["path"].as_str().unwrap_or("."))?;
-                let mut files: Vec<(String, PathBuf)> =
-                    self.walk(&start).take(2000).map(|p| (self.rel(&p), p)).collect();
+                let mut files: Vec<(String, PathBuf)> = self
+                    .walk(&start)
+                    .take(2000)
+                    .map(|p| (self.rel(&p), p))
+                    .collect();
                 files.sort();
                 Ok(repomap::build(&files, 16_000))
             }
@@ -428,7 +508,11 @@ impl Tools {
 /// Jangan bocorkan API key zero ke proses anak.
 pub(crate) fn scrub_env(cmd: &mut Command) {
     for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().to_uppercase().starts_with("ZERO_API_KEY") {
+        if key
+            .to_string_lossy()
+            .to_uppercase()
+            .starts_with("ZERO_API_KEY")
+        {
             cmd.env_remove(key);
         }
     }
@@ -443,7 +527,9 @@ pub(crate) fn build_shell(command: &str, shell: Option<&str>) -> Command {
     } else {
         let mut c = Command::new("powershell.exe");
         c.args(["-NoProfile", "-NonInteractive", "-Command"]);
-        c.arg(format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; {command}"));
+        c.arg(format!(
+            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; {command}"
+        ));
         c
     }
 }
@@ -508,6 +594,9 @@ mod tests {
         assert!(t.run_sync("edit_file", &bad).is_err());
         let ok = json!({"path": "a.txt", "old_string": "x\ny", "new_string": "z\ny"});
         t.run_sync("edit_file", &ok).unwrap();
-        assert_eq!(fs::read_to_string(t.root.join("a.txt")).unwrap(), "z\r\ny\r\nx\r\n");
+        assert_eq!(
+            fs::read_to_string(t.root.join("a.txt")).unwrap(),
+            "z\r\ny\r\nx\r\n"
+        );
     }
 }

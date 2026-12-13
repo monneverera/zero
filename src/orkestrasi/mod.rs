@@ -1,7 +1,7 @@
 //! Multi-agent: papan tugas, orchestrator, bot grup, batch, project, dan stop darurat.
+pub mod batch;
 pub mod board;
 pub mod bots;
-pub mod batch;
 pub mod cli;
 pub mod orchestrator;
 pub mod projects;

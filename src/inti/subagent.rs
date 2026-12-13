@@ -49,7 +49,11 @@ async fn one(ctx: &Ctx<'_>, task: String) -> Outcome {
         ),
         Message::new("user", task),
     ];
-    let mut out = Outcome { text: "subagent kehabisan langkah".into(), input: 0, output: 0 };
+    let mut out = Outcome {
+        text: "subagent kehabisan langkah".into(),
+        input: 0,
+        output: 0,
+    };
     let quiet = |_: &str| {};
     for _ in 0..15 {
         let reply = tokio::select! {
@@ -80,11 +84,14 @@ async fn one(ctx: &Ctx<'_>, task: String) -> Outcome {
         });
         for c in &done.tool_calls {
             let name = c.function.name.as_str();
-            let allowed = tools::is_read_only(name) && ctx.config.permission(name) == Permission::Allow;
+            let allowed =
+                tools::is_read_only(name) && ctx.config.permission(name) == Permission::Allow;
             let result = match serde_json::from_str::<Value>(&c.function.arguments) {
-                Ok(a) if allowed => {
-                    ctx.tools.run(name, &a, ctx.cancel).await.unwrap_or_else(|e| format!("ERROR: {e:#}"))
-                }
+                Ok(a) if allowed => ctx
+                    .tools
+                    .run(name, &a, ctx.cancel)
+                    .await
+                    .unwrap_or_else(|e| format!("ERROR: {e:#}")),
                 Ok(_) => "ERROR: tool tidak diizinkan untuk subagent".into(),
                 Err(e) => format!("ERROR: argumen rusak: {e}"),
             };
@@ -99,9 +106,14 @@ async fn one(ctx: &Ctx<'_>, task: String) -> Outcome {
 pub async fn run(ctx: Ctx<'_>, tasks: Vec<String>) -> Outcome {
     let ctx = &ctx;
     let results = join_all(tasks.into_iter().take(4).map(|t| one(ctx, t))).await;
-    let mut all = Outcome { text: String::new(), input: 0, output: 0 };
+    let mut all = Outcome {
+        text: String::new(),
+        input: 0,
+        output: 0,
+    };
     for (i, r) in results.into_iter().enumerate() {
-        all.text.push_str(&format!("## Subagent {}\n{}\n\n", i + 1, r.text));
+        all.text
+            .push_str(&format!("## Subagent {}\n{}\n\n", i + 1, r.text));
         all.input += r.input;
         all.output += r.output;
     }

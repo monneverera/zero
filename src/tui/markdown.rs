@@ -9,7 +9,9 @@ use unicode_width::UnicodeWidthChar;
 pub fn clean(s: &str) -> String {
     s.replace('\t', "    ")
         .chars()
-        .filter(|c| !c.is_control() && !matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+        })
         .collect()
 }
 
@@ -69,7 +71,11 @@ fn italic_spans(text: &str, base: Style, out: &mut Vec<Span<'static>>) {
         if seg.is_empty() {
             continue;
         }
-        let st = if k % 2 == 1 { base.add_modifier(Modifier::ITALIC) } else { base };
+        let st = if k % 2 == 1 {
+            base.add_modifier(Modifier::ITALIC)
+        } else {
+            base
+        };
         out.push(Span::styled(seg.to_string(), st));
     }
 }
@@ -83,7 +89,11 @@ fn inline(text: &str, base: Style) -> Vec<Span<'static>> {
             continue;
         }
         for (j, piece) in part.split("**").enumerate() {
-            let st = if j % 2 == 1 { base.add_modifier(Modifier::BOLD) } else { base };
+            let st = if j % 2 == 1 {
+                base.add_modifier(Modifier::BOLD)
+            } else {
+                base
+            };
             italic_spans(piece, st, &mut spans);
         }
     }
@@ -91,14 +101,18 @@ fn inline(text: &str, base: Style) -> Vec<Span<'static>> {
 }
 
 const KEYWORDS: &[&str] = &[
-    "as", "async", "await", "break", "class", "const", "continue", "def", "elif", "else", "enum", "export",
-    "false", "fn", "for", "from", "func", "function", "if", "impl", "import", "in", "let", "local", "loop",
-    "match", "mod", "mut", "new", "none", "null", "pub", "return", "self", "static", "struct", "then", "this",
-    "trait", "true", "type", "use", "var", "void", "while", "end",
+    "as", "async", "await", "break", "class", "const", "continue", "def", "elif", "else", "enum",
+    "export", "false", "fn", "for", "from", "func", "function", "if", "impl", "import", "in",
+    "let", "local", "loop", "match", "mod", "mut", "new", "none", "null", "pub", "return", "self",
+    "static", "struct", "then", "this", "trait", "true", "type", "use", "var", "void", "while",
+    "end",
 ];
 
 fn highlight(line: &str, lang: &str) -> Vec<Span<'static>> {
-    let hash = matches!(lang, "py" | "python" | "sh" | "bash" | "toml" | "yaml" | "powershell" | "ps1");
+    let hash = matches!(
+        lang,
+        "py" | "python" | "sh" | "bash" | "toml" | "yaml" | "powershell" | "ps1"
+    );
     let dash = matches!(lang, "lua" | "luau" | "sql");
     let chars: Vec<char> = line.chars().collect();
     let mut spans = Vec::new();
@@ -106,7 +120,9 @@ fn highlight(line: &str, lang: &str) -> Vec<Span<'static>> {
     while i < chars.len() {
         let c = chars[i];
         let next = chars.get(i + 1).copied();
-        let comment = (hash && c == '#') || (dash && c == '-' && next == Some('-')) || (c == '/' && next == Some('/'));
+        let comment = (hash && c == '#')
+            || (dash && c == '-' && next == Some('-'))
+            || (c == '/' && next == Some('/'));
         let start = i;
         let color = if comment {
             i = chars.len();
@@ -134,7 +150,10 @@ fn highlight(line: &str, lang: &str) -> Vec<Span<'static>> {
             i += 1;
             Color::Reset
         };
-        spans.push(Span::styled(chars[start..i].iter().collect::<String>(), Style::default().fg(color)));
+        spans.push(Span::styled(
+            chars[start..i].iter().collect::<String>(),
+            Style::default().fg(color),
+        ));
     }
     spans
 }
@@ -163,14 +182,22 @@ pub fn render(text: &str, width: usize) -> Vec<Line<'static>> {
             if lang.is_some() {
                 lang = None;
                 let rule = "─".repeat(bar_w.saturating_sub(1));
-                out.push(Line::styled(format!("└{rule}"), Style::default().fg(Color::DarkGray)));
+                out.push(Line::styled(
+                    format!("└{rule}"),
+                    Style::default().fg(Color::DarkGray),
+                ));
             } else {
                 let l = rest.trim().to_lowercase();
                 let label = if l.is_empty() { "kode" } else { l.as_str() };
                 let tail = "─".repeat(bar_w.saturating_sub(label.chars().count() + 4));
                 out.push(Line::from(vec![
                     Span::styled("┌─ ", Style::default().fg(Color::DarkGray)),
-                    Span::styled(label.to_string(), Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+                    Span::styled(
+                        label.to_string(),
+                        Style::default()
+                            .fg(Color::Cyan)
+                            .add_modifier(Modifier::BOLD),
+                    ),
                     Span::styled(format!(" {tail}"), Style::default().fg(Color::DarkGray)),
                 ]));
                 lang = Some(l);
@@ -185,43 +212,91 @@ pub fn render(text: &str, width: usize) -> Vec<Line<'static>> {
             continue;
         }
         if is_hr(trimmed) {
-            out.push(Line::styled("─".repeat(bar_w), Style::default().fg(Color::DarkGray)));
+            out.push(Line::styled(
+                "─".repeat(bar_w),
+                Style::default().fg(Color::DarkGray),
+            ));
             continue;
         }
         if line.starts_with('#') {
             let level = line.chars().take_while(|c| *c == '#').count();
             let title = line.trim_start_matches('#').trim().to_string();
             let st = match level {
-                1 => Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-                2 => Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD),
+                1 => Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+                2 => Style::default()
+                    .fg(Color::Blue)
+                    .add_modifier(Modifier::BOLD),
                 _ => Style::default().add_modifier(Modifier::BOLD),
             };
             out.extend(wrap(vec![Span::styled(title, st)], width));
             continue;
         }
-        if let Some(quoted) = trimmed.strip_prefix("> ").or_else(|| (trimmed == ">").then_some("")) {
+        if let Some(quoted) = trimmed
+            .strip_prefix("> ")
+            .or_else(|| (trimmed == ">").then_some(""))
+        {
             let q_st = Style::default().fg(Color::DarkGray);
             let mut s = vec![Span::styled("┃ ", Style::default().fg(Color::Cyan))];
             s.extend(inline(quoted, q_st.add_modifier(Modifier::ITALIC)));
-            out.extend(wrap_with_prefix(s, width, "┃ ", Style::default().fg(Color::Cyan)));
+            out.extend(wrap_with_prefix(
+                s,
+                width,
+                "┃ ",
+                Style::default().fg(Color::Cyan),
+            ));
             continue;
         }
         let pad_len = line.len() - trimmed.len();
         let pad = " ".repeat(pad_len);
-        if let Some(task) = trimmed.strip_prefix("- [x] ").or_else(|| trimmed.strip_prefix("- [X] ")) {
-            let mut s = vec![Span::styled(format!("{pad}☑ "), Style::default().fg(Color::Green))];
+        if let Some(task) = trimmed
+            .strip_prefix("- [x] ")
+            .or_else(|| trimmed.strip_prefix("- [X] "))
+        {
+            let mut s = vec![Span::styled(
+                format!("{pad}☑ "),
+                Style::default().fg(Color::Green),
+            )];
             s.extend(inline(task, Style::default()));
-            out.extend(wrap_with_prefix(s, width, &format!("{pad}  "), Style::default()));
+            out.extend(wrap_with_prefix(
+                s,
+                width,
+                &format!("{pad}  "),
+                Style::default(),
+            ));
         } else if let Some(task) = trimmed.strip_prefix("- [ ] ") {
-            let mut s = vec![Span::styled(format!("{pad}☐ "), Style::default().fg(Color::Yellow))];
+            let mut s = vec![Span::styled(
+                format!("{pad}☐ "),
+                Style::default().fg(Color::Yellow),
+            )];
             s.extend(inline(task, Style::default()));
-            out.extend(wrap_with_prefix(s, width, &format!("{pad}  "), Style::default()));
-        } else if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
-            let mut s = vec![Span::styled(format!("{pad}• "), Style::default().fg(Color::Cyan))];
+            out.extend(wrap_with_prefix(
+                s,
+                width,
+                &format!("{pad}  "),
+                Style::default(),
+            ));
+        } else if let Some(item) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+        {
+            let mut s = vec![Span::styled(
+                format!("{pad}• "),
+                Style::default().fg(Color::Cyan),
+            )];
             s.extend(inline(item, Style::default()));
-            out.extend(wrap_with_prefix(s, width, &format!("{pad}  "), Style::default()));
+            out.extend(wrap_with_prefix(
+                s,
+                width,
+                &format!("{pad}  "),
+                Style::default(),
+            ));
         } else if let Some((num, item)) = ordered_prefix(trimmed) {
-            let mut s = vec![Span::styled(format!("{pad}{num}"), Style::default().fg(Color::Cyan))];
+            let mut s = vec![Span::styled(
+                format!("{pad}{num}"),
+                Style::default().fg(Color::Cyan),
+            )];
             s.extend(inline(item, Style::default()));
             let indent = " ".repeat(pad_len + num.len());
             out.extend(wrap_with_prefix(s, width, &indent, Style::default()));
@@ -242,7 +317,12 @@ mod tests {
         let lines = render(md, 60);
         let plain: Vec<String> = lines
             .iter()
-            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+            .map(|l| {
+                l.spans
+                    .iter()
+                    .map(|s| s.content.as_ref())
+                    .collect::<String>()
+            })
             .collect();
         assert_eq!(plain[0], "Judul");
         assert!(plain[1].starts_with("☑ selesai"));

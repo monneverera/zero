@@ -53,7 +53,10 @@ impl Message {
         }
     }
     pub fn tool(id: &str, content: impl Into<String>) -> Self {
-        Self { tool_call_id: Some(id.into()), ..Self::new("tool", content) }
+        Self {
+            tool_call_id: Some(id.into()),
+            ..Self::new("tool", content)
+        }
     }
 }
 
@@ -63,8 +66,13 @@ fn wire(m: &Message) -> Value {
         map.remove("images");
     }
     if !m.images.is_empty() {
-        let mut parts = vec![json!({"type": "text", "text": m.content.clone().unwrap_or_default()})];
-        parts.extend(m.images.iter().map(|u| json!({"type": "image_url", "image_url": {"url": u}})));
+        let mut parts =
+            vec![json!({"type": "text", "text": m.content.clone().unwrap_or_default()})];
+        parts.extend(
+            m.images
+                .iter()
+                .map(|u| json!({"type": "image_url", "image_url": {"url": u}})),
+        );
         v["content"] = Value::Array(parts);
     }
     v
@@ -128,14 +136,18 @@ fn parse_usage(v: &Value) -> Option<Usage> {
     Some(Usage {
         input: u.get("prompt_tokens")?.as_u64()?,
         output: u.get("completion_tokens")?.as_u64()?,
-        cached: u["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0),
+        cached: u["prompt_tokens_details"]["cached_tokens"]
+            .as_u64()
+            .unwrap_or(0),
     })
 }
 
 impl Accumulator {
     /// Mengembalikan potongan teks baru kalau ada.
     pub fn push_line(&mut self, line: &str) -> Result<Option<String>, String> {
-        let Some(data) = line.trim_end().strip_prefix("data:") else { return Ok(None) };
+        let Some(data) = line.trim_end().strip_prefix("data:") else {
+            return Ok(None);
+        };
         let data = data.trim();
         if data == "[DONE]" {
             self.finished = true;
@@ -167,7 +179,10 @@ impl Accumulator {
                 },
             };
             let pos = found.unwrap_or_else(|| {
-                self.calls.push(Partial { index, ..Partial::default() });
+                self.calls.push(Partial {
+                    index,
+                    ..Partial::default()
+                });
                 self.calls.len() - 1
             });
             let call = &mut self.calls[pos];
@@ -198,13 +213,24 @@ impl Accumulator {
             .enumerate()
             .filter(|(_, c)| !c.name.is_empty())
             .map(|(i, c)| ToolCall {
-                id: if c.id.is_empty() { format!("call_{}_{i}", now_ms()) } else { c.id },
+                id: if c.id.is_empty() {
+                    format!("call_{}_{i}", now_ms())
+                } else {
+                    c.id
+                },
                 kind: "function".into(),
-                function: FunctionCall { name: c.name, arguments: c.args },
+                function: FunctionCall {
+                    name: c.name,
+                    arguments: c.args,
+                },
                 extra_content: c.extra,
             })
             .collect();
-        Completion { content: self.content, tool_calls, usage: self.usage }
+        Completion {
+            content: self.content,
+            tool_calls,
+            usage: self.usage,
+        }
     }
 }
 
@@ -215,8 +241,13 @@ pub struct HttpLlm {
 
 impl HttpLlm {
     pub fn new(timeout_secs: u64) -> anyhow::Result<Self> {
-        let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(30)).build()?;
-        Ok(Self { client, idle: Duration::from_secs(timeout_secs.max(5)) })
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(30))
+            .build()?;
+        Ok(Self {
+            client,
+            idle: Duration::from_secs(timeout_secs.max(5)),
+        })
     }
 
     async fn request(
@@ -227,8 +258,14 @@ impl HttpLlm {
         tools: &Value,
         on_text: OnText<'_>,
     ) -> Result<Completion, LlmError> {
-        let retry = |m: String| LlmError { message: m, retryable: true };
-        let fatal = |m: String| LlmError { message: m, retryable: false };
+        let retry = |m: String| LlmError {
+            message: m,
+            retryable: true,
+        };
+        let fatal = |m: String| LlmError {
+            message: m,
+            retryable: false,
+        };
 
         let messages: Vec<Value> = messages.iter().map(wire).collect();
         let mut body = json!({ "model": profile.model, "messages": messages, "stream": true });
@@ -244,7 +281,10 @@ impl HttpLlm {
         if profile.stream_usage {
             body["stream_options"] = json!({ "include_usage": true });
         }
-        let url = format!("{}/chat/completions", profile.base_url.trim_end_matches('/'));
+        let url = format!(
+            "{}/chat/completions",
+            profile.base_url.trim_end_matches('/')
+        );
         let mut req = self.client.post(url).json(&body);
         let keys = secrets::keys(name);
         let turn = KEY_TURN.load(Ordering::Relaxed);
@@ -258,9 +298,16 @@ impl HttpLlm {
 
         let status = resp.status();
         if !status.is_success() {
-            let text: String = resp.text().await.unwrap_or_default().chars().take(800).collect();
+            let text: String = resp
+                .text()
+                .await
+                .unwrap_or_default()
+                .chars()
+                .take(800)
+                .collect();
             let message = format!("HTTP {status}: {text}");
-            let mut retryable = status.as_u16() == 429 || status.as_u16() == 408 || status.is_server_error();
+            let mut retryable =
+                status.as_u16() == 429 || status.as_u16() == 408 || status.is_server_error();
             if keys.len() > 1 && matches!(status.as_u16(), 401 | 403 | 429) {
                 KEY_TURN.fetch_add(1, Ordering::Relaxed);
                 retryable = true;
@@ -299,12 +346,18 @@ impl HttpLlm {
             buf.extend_from_slice(&chunk);
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();
-                if let Some(t) = acc.push_line(&String::from_utf8_lossy(&line)).map_err(fatal)? {
+                if let Some(t) = acc
+                    .push_line(&String::from_utf8_lossy(&line))
+                    .map_err(fatal)?
+                {
                     on_text(&t);
                 }
             }
         }
-        if let Some(t) = acc.push_line(&String::from_utf8_lossy(&buf)).map_err(fatal)? {
+        if let Some(t) = acc
+            .push_line(&String::from_utf8_lossy(&buf))
+            .map_err(fatal)?
+        {
             on_text(&t);
         }
         if !acc.finished {
@@ -335,7 +388,12 @@ pub fn parse_models_json(v: &Value) -> Vec<String> {
     let mut ids: Vec<String> = arr
         .into_iter()
         .flatten()
-        .filter_map(|m| m["id"].as_str().or_else(|| m["name"].as_str()).or_else(|| m.as_str()))
+        .filter_map(|m| {
+            m["id"]
+                .as_str()
+                .or_else(|| m["name"].as_str())
+                .or_else(|| m.as_str())
+        })
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
@@ -346,7 +404,9 @@ pub fn parse_models_json(v: &Value) -> Vec<String> {
 
 /// Ambil daftar model yang tersedia langsung dari endpoint `{base_url}/models`.
 pub async fn list_models(profile_name: &str, profile: &Profile) -> anyhow::Result<Vec<String>> {
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()?;
     let url = format!("{}/models", profile.base_url.trim_end_matches('/'));
     let mut req = client.get(&url);
     let keys = secrets::keys(profile_name);
@@ -356,7 +416,13 @@ pub async fn list_models(profile_name: &str, profile: &Profile) -> anyhow::Resul
     let resp = req.send().await?;
     let status = resp.status();
     if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default().chars().take(200).collect::<String>();
+        let body = resp
+            .text()
+            .await
+            .unwrap_or_default()
+            .chars()
+            .take(200)
+            .collect::<String>();
         anyhow::bail!("HTTP {status}: {body}");
     }
     let v: Value = resp.json().await?;

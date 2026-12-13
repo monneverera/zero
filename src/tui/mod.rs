@@ -11,14 +11,19 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Clear, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState},
+    widgets::{
+        Block, BorderType, Clear, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
+    },
     DefaultTerminal, Frame,
 };
 use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::{atomic::{AtomicBool, Ordering}, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 use tokio::sync::{mpsc, oneshot};
@@ -68,7 +73,10 @@ impl ModelPicker {
         if q.is_empty() {
             self.models.iter().collect()
         } else {
-            self.models.iter().filter(|m| m.to_lowercase().contains(&q)).collect()
+            self.models
+                .iter()
+                .filter(|m| m.to_lowercase().contains(&q))
+                .collect()
         }
     }
 }
@@ -267,7 +275,10 @@ const COMMANDS: &[(&str, &str)] = &[
 
 fn load_history(home: &Path) -> Vec<String> {
     let text = fs::read_to_string(home.join("history.jsonl")).unwrap_or_default();
-    let mut all: Vec<String> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let mut all: Vec<String> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
     all.split_off(all.len().saturating_sub(200))
 }
 
@@ -281,7 +292,11 @@ fn read_git_branch(root: &Path) -> Option<String> {
             fs::read_to_string(&dot_git).ok().and_then(|s| {
                 let rel = s.trim().strip_prefix("gitdir:")?.trim();
                 let p = Path::new(rel);
-                Some(if p.is_absolute() { p.join("HEAD") } else { cur.join(p).join("HEAD") })
+                Some(if p.is_absolute() {
+                    p.join("HEAD")
+                } else {
+                    cur.join(p).join("HEAD")
+                })
             })
         } else {
             None
@@ -488,16 +503,40 @@ impl App {
                 self.active_tool = None;
                 self.items.push(Item::Output(ok, preview));
             }
-            Event::Approval { title, detail, risky, reply } => {
-                self.approval = Some(Pending { title, detail, risky, reply, scroll: 0 });
+            Event::Approval {
+                title,
+                detail,
+                risky,
+                reply,
+            } => {
+                self.approval = Some(Pending {
+                    title,
+                    detail,
+                    risky,
+                    reply,
+                    scroll: 0,
+                });
             }
             Event::Todos(t) => self.todos = t,
-            Event::Ask { question, options, reply } => {
+            Event::Ask {
+                question,
+                options,
+                reply,
+            } => {
                 self.items.push(Item::Notice(question.clone()));
                 self.scroll = 0;
-                self.question = Some(Question { prompt: question, options, selected: 0, reply });
+                self.question = Some(Question {
+                    prompt: question,
+                    options,
+                    selected: 0,
+                    reply,
+                });
             }
-            Event::Models { current, models, reply } => {
+            Event::Models {
+                current,
+                models,
+                reply,
+            } => {
                 let selected = models.iter().position(|m| m == &current).unwrap_or(0);
                 self.model_picker = Some(ModelPicker {
                     current,
@@ -521,14 +560,24 @@ impl App {
             Event::History(h) => {
                 self.items = h
                     .into_iter()
-                    .map(|(role, t)| if role == "user" { Item::User(t) } else { Item::Assistant(t) })
+                    .map(|(role, t)| {
+                        if role == "user" {
+                            Item::User(t)
+                        } else {
+                            Item::Assistant(t)
+                        }
+                    })
                     .collect();
                 self.scroll = 0;
             }
             Event::Done => {
                 // Pesan sela yang belum sempat dipakai dikembalikan ke input.
                 if let Some(ctl) = self.running.take() {
-                    let left = ctl.steer.lock().map(|mut s| std::mem::take(&mut *s)).unwrap_or_default();
+                    let left = ctl
+                        .steer
+                        .lock()
+                        .map(|mut s| std::mem::take(&mut *s))
+                        .unwrap_or_default();
                     if !left.is_empty() && self.input.is_empty() {
                         self.set_input(&left.join("\n"));
                     }
@@ -553,7 +602,10 @@ impl App {
 
     /// Isi ulang popup: perintah bawaan, lalu perintah kustom dan skill.
     fn load_menu(&mut self) {
-        self.menu = COMMANDS.iter().map(|(n, d)| (n.to_string(), d.to_string())).collect();
+        self.menu = COMMANDS
+            .iter()
+            .map(|(n, d)| (n.to_string(), d.to_string()))
+            .collect();
         for (name, about) in crate::skills::menu(&self.home, &self.root) {
             if !self.menu.iter().any(|m| m.0 == name) {
                 self.menu.push((name, about));
@@ -567,12 +619,17 @@ impl App {
             || self.approval.is_some()
             || self.question.is_some()
             || self.model_picker.is_some();
-        let typing = self.input.first() == Some(&'/') && !self.input.iter().any(|c| c.is_whitespace());
+        let typing =
+            self.input.first() == Some(&'/') && !self.input.iter().any(|c| c.is_whitespace());
         if busy || !typing || self.menu_closed || self.history_at.is_some() {
             return Vec::new();
         }
         let typed: String = self.input.iter().collect();
-        self.menu.iter().filter(|m| m.0.starts_with(&typed)).cloned().collect()
+        self.menu
+            .iter()
+            .filter(|m| m.0.starts_with(&typed))
+            .cloned()
+            .collect()
     }
 
     /// `true` kalau tombolnya dipakai popup.
@@ -621,13 +678,22 @@ impl App {
             return;
         }
         if text.starts_with('/') && self.running.is_some() {
-            self.items.push(Item::Notice("perintah / hanya bisa saat agent diam".into()));
+            self.items
+                .push(Item::Notice("perintah / hanya bisa saat agent diam".into()));
             return;
         }
         self.set_input("");
         self.history.push(text.clone());
-        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(self.home.join("history.jsonl")) {
-            let _ = writeln!(f, "{}", serde_json::json!(crate::redact::redact(&text, &[])));
+        if let Ok(mut f) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.home.join("history.jsonl"))
+        {
+            let _ = writeln!(
+                f,
+                "{}",
+                serde_json::json!(crate::redact::redact(&text, &[]))
+            );
         }
         self.history_at = None;
         self.scroll = 0;
@@ -658,7 +724,8 @@ impl App {
 
     fn set_theme(&mut self, name: &str) {
         if !["dark", "light", "mono"].contains(&name) {
-            self.items.push(Item::Notice("tema: dark, light, mono".into()));
+            self.items
+                .push(Item::Notice("tema: dark, light, mono".into()));
             return;
         }
         self.theme = name.to_string();
@@ -667,16 +734,24 @@ impl App {
             c.save()
         });
         if let Err(e) = saved {
-            self.items.push(Item::Notice(format!("tema tidak tersimpan: {e}")));
+            self.items
+                .push(Item::Notice(format!("tema tidak tersimpan: {e}")));
         }
     }
 
     /// Tab: lengkapi /perintah atau @file.
     fn complete(&mut self) {
-        let start = self.input[..self.cursor].iter().rposition(|c| c.is_whitespace()).map_or(0, |i| i + 1);
+        let start = self.input[..self.cursor]
+            .iter()
+            .rposition(|c| c.is_whitespace())
+            .map_or(0, |i| i + 1);
         let token: String = self.input[start..self.cursor].iter().collect();
         let found: Vec<String> = if start == 0 && token.starts_with('/') {
-            self.menu.iter().filter(|m| m.0.starts_with(&token)).map(|m| m.0.clone()).collect()
+            self.menu
+                .iter()
+                .filter(|m| m.0.starts_with(&token))
+                .map(|m| m.0.clone())
+                .collect()
         } else if let Some(partial) = token.strip_prefix('@') {
             let split = partial.rfind(['/', '\\']).map_or(0, |i| i + 1);
             let (dir, prefix) = partial.split_at(split);
@@ -704,7 +779,11 @@ impl App {
             return;
         };
         let common = found.iter().fold(first.clone(), |acc, s| {
-            acc.chars().zip(s.chars()).take_while(|(a, b)| a == b).map(|(a, _)| a).collect()
+            acc.chars()
+                .zip(s.chars())
+                .take_while(|(a, b)| a == b)
+                .map(|(a, _)| a)
+                .collect()
         });
         self.input.drain(start..self.cursor);
         self.cursor = start;
@@ -802,7 +881,10 @@ impl App {
                     return;
                 }
                 KeyCode::Enter => q.options.get(q.selected).cloned(),
-                KeyCode::Char(c) => c.to_digit(10).and_then(|n| q.options.get((n as usize).checked_sub(1)?)).cloned(),
+                KeyCode::Char(c) => c
+                    .to_digit(10)
+                    .and_then(|n| q.options.get((n as usize).checked_sub(1)?))
+                    .cloned(),
                 KeyCode::Esc => None,
                 _ => return,
             };
@@ -869,7 +951,11 @@ impl App {
                     let paused = !ctl.paused.load(Ordering::Relaxed);
                     ctl.paused.store(paused, Ordering::Relaxed);
                     self.paused = paused;
-                    let msg = if paused { "dijeda (Ctrl+P lanjut)" } else { "lanjut" };
+                    let msg = if paused {
+                        "dijeda (Ctrl+P lanjut)"
+                    } else {
+                        "lanjut"
+                    };
                     self.items.push(Item::Notice(msg.into()));
                 }
             }
@@ -898,7 +984,9 @@ impl App {
             KeyCode::Up if ctrl => self.scroll += 1,
             KeyCode::Down if ctrl => self.scroll = self.scroll.saturating_sub(1),
             KeyCode::Up if !self.history.is_empty() => {
-                let i = self.history_at.map_or(self.history.len() - 1, |i| i.saturating_sub(1));
+                let i = self
+                    .history_at
+                    .map_or(self.history.len() - 1, |i| i.saturating_sub(1));
                 self.history_at = Some(i);
                 let s = self.history[i].clone();
                 self.set_input(&s);
@@ -906,7 +994,10 @@ impl App {
             KeyCode::Down => {
                 if let Some(i) = self.history_at {
                     self.history_at = (i + 1 < self.history.len()).then_some(i + 1);
-                    let s = self.history_at.map(|i| self.history[i].clone()).unwrap_or_default();
+                    let s = self
+                        .history_at
+                        .map(|i| self.history[i].clone())
+                        .unwrap_or_default();
                     self.set_input(&s);
                 }
             }
@@ -957,7 +1048,10 @@ fn plain_prefixed(
     let cont = Style::default();
     let lines: Vec<&str> = text.lines().collect();
     if lines.is_empty() {
-        out.push(Line::from(Span::styled(first_prefix.to_string(), prefix_style)));
+        out.push(Line::from(Span::styled(
+            first_prefix.to_string(),
+            prefix_style,
+        )));
         return;
     }
     for (i, line) in lines.into_iter().enumerate() {
@@ -966,7 +1060,12 @@ fn plain_prefixed(
             Span::styled(lead.to_string(), prefix_style),
             Span::styled(clean(line), text_style),
         ];
-        out.extend(wrap_with_prefix(spans, width, next_prefix, if i == 0 { cont } else { prefix_style }));
+        out.extend(wrap_with_prefix(
+            spans,
+            width,
+            next_prefix,
+            if i == 0 { cont } else { prefix_style },
+        ));
     }
 }
 
@@ -1007,14 +1106,20 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
             Some(t) => format!(" {spin} {} ({elapsed}) ", truncate_chars(t, 24)),
             None => format!(" {spin} BEKERJA ({elapsed}) "),
         };
-        right_spans.push(Span::styled(label, style(pal.border_busy).add_modifier(Modifier::BOLD)));
+        right_spans.push(Span::styled(
+            label,
+            style(pal.border_busy).add_modifier(Modifier::BOLD),
+        ));
     } else if app.plan {
         right_spans.push(Span::styled(
             " ◎ PLAN ",
             style(pal.border_plan).add_modifier(Modifier::REVERSED | Modifier::BOLD),
         ));
     } else {
-        right_spans.push(Span::styled(" ● SIAP ", style(pal.ok).add_modifier(Modifier::BOLD)));
+        right_spans.push(Span::styled(
+            " ● SIAP ",
+            style(pal.ok).add_modifier(Modifier::BOLD),
+        ));
     }
     right_spans.push(Span::raw(" "));
     right_spans.push(Span::styled(
@@ -1026,20 +1131,35 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     let max_left = (area.width as usize).saturating_sub(right_w + 1);
 
     let mut left_spans: Vec<Span<'static>> = vec![
-        Span::styled(" 0 ", style(pal.accent).add_modifier(Modifier::REVERSED | Modifier::BOLD)),
-        Span::styled(format!(" v{} ", env!("CARGO_PKG_VERSION")), style(pal.muted)),
+        Span::styled(
+            " 0 ",
+            style(pal.accent).add_modifier(Modifier::REVERSED | Modifier::BOLD),
+        ),
+        Span::styled(
+            format!(" v{} ", env!("CARGO_PKG_VERSION")),
+            style(pal.muted),
+        ),
     ];
     let mut used_left: usize = left_spans.iter().map(|sp| sp.content.width()).sum();
 
     if used_left + 4 < max_left {
-        let dir_label = format!("📁 {}", truncate_chars(&folder, (max_left - used_left).min(24)));
+        let dir_label = format!(
+            "📁 {}",
+            truncate_chars(&folder, (max_left - used_left).min(24))
+        );
         used_left += dir_label.width();
-        left_spans.push(Span::styled(dir_label, style(pal.text).add_modifier(Modifier::BOLD)));
+        left_spans.push(Span::styled(
+            dir_label,
+            style(pal.text).add_modifier(Modifier::BOLD),
+        ));
     }
 
     if let Some(branch) = &app.git_branch {
         if used_left + 6 < max_left {
-            let b = format!("  ⎇ {}", truncate_chars(branch, (max_left - used_left).min(22)));
+            let b = format!(
+                "  ⎇ {}",
+                truncate_chars(branch, (max_left - used_left).min(22))
+            );
             used_left += b.width();
             left_spans.push(Span::styled(b, style(pal.accent)));
         }
@@ -1048,7 +1168,15 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     if !s.session.is_empty() && used_left + 10 < max_left {
         let sess_text = match &s.session_title {
             Some(t) => truncate_chars(t, (max_left - used_left).saturating_sub(4).min(24)),
-            None => s.session.chars().rev().take(8).collect::<String>().chars().rev().collect(),
+            None => s
+                .session
+                .chars()
+                .rev()
+                .take(8)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect(),
         };
         let label = format!("  · {sess_text}");
         used_left += label.width();
@@ -1064,7 +1192,11 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
 fn welcome_lines(app: &App, width: usize, height: usize, pal: &Palette) -> Vec<Line<'static>> {
     let s = &app.status;
     let folder = clean(&app.root.display().to_string());
-    let model = if s.model.is_empty() { "-" } else { s.model.as_str() };
+    let model = if s.model.is_empty() {
+        "-"
+    } else {
+        s.model.as_str()
+    };
     let mem = if s.memory_on { "on" } else { "off" };
 
     let ascii = [
@@ -1082,27 +1214,45 @@ fn welcome_lines(app: &App, width: usize, height: usize, pal: &Palette) -> Vec<L
             Span::styled("zero", style(pal.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!(" v{}", env!("CARGO_PKG_VERSION")), style(pal.muted)),
             if let Some(b) = &app.git_branch {
-                Span::styled(format!("  ·  ⎇ {}", truncate_chars(b, 20)), style(pal.accent))
+                Span::styled(
+                    format!("  ·  ⎇ {}", truncate_chars(b, 20)),
+                    style(pal.accent),
+                )
             } else {
                 Span::raw("")
             },
         ],
         vec![
             Span::styled("Folder : ", style(pal.muted)),
-            Span::styled(truncate_chars(&folder, width.saturating_sub(24)), style(pal.text)),
+            Span::styled(
+                truncate_chars(&folder, width.saturating_sub(24)),
+                style(pal.text),
+            ),
         ],
         vec![
             Span::styled("Model  : ", style(pal.muted)),
-            Span::styled(clean(&s.profile), style(pal.text).add_modifier(Modifier::BOLD)),
-            Span::styled(format!(" ({})", truncate_chars(model, width.saturating_sub(32))), style(pal.muted)),
+            Span::styled(
+                clean(&s.profile),
+                style(pal.text).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!(" ({})", truncate_chars(model, width.saturating_sub(32))),
+                style(pal.muted),
+            ),
         ],
         vec![
             Span::styled("Mode   : ", style(pal.muted)),
-            Span::styled(s.mode.label(), style(mode_color(s.mode, pal)).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                s.mode.label(),
+                style(mode_color(s.mode, pal)).add_modifier(Modifier::BOLD),
+            ),
             Span::styled("  ·  memori ", style(pal.muted)),
             Span::styled(mem, style(if s.memory_on { pal.ok } else { pal.muted })),
             if app.plan {
-                Span::styled("  ·  PLAN", style(pal.border_plan).add_modifier(Modifier::BOLD))
+                Span::styled(
+                    "  ·  PLAN",
+                    style(pal.border_plan).add_modifier(Modifier::BOLD),
+                )
             } else {
                 Span::raw("")
             },
@@ -1165,7 +1315,10 @@ fn draw_chat(f: &mut Frame, area: Rect, app: &mut App, pal: &Palette) {
     } else {
         " percakapan ".into()
     };
-    block = block.title(Span::styled(msg_title, style(pal.text).add_modifier(Modifier::BOLD)));
+    block = block.title(Span::styled(
+        msg_title,
+        style(pal.text).add_modifier(Modifier::BOLD),
+    ));
 
     if app.scroll > 0 {
         block = block.title_top(
@@ -1178,7 +1331,11 @@ fn draw_chat(f: &mut Frame, area: Rect, app: &mut App, pal: &Palette) {
     } else if app.running.is_none() {
         if let Some(d) = app.last_turn_duration {
             block = block.title_top(
-                Line::from(Span::styled(format!(" ✓ {} ", format_duration(d)), style(pal.muted))).right_aligned(),
+                Line::from(Span::styled(
+                    format!(" ✓ {} ", format_duration(d)),
+                    style(pal.muted),
+                ))
+                .right_aligned(),
             );
         }
     }
@@ -1233,13 +1390,25 @@ fn draw_chat(f: &mut Frame, area: Rect, app: &mut App, pal: &Palette) {
                     let (icon, icon_st, txt_st) = if *ok {
                         ("  ✓ ", style(pal.ok), style(pal.muted))
                     } else {
-                        ("  ✗ ", style(pal.err).add_modifier(Modifier::BOLD), style(pal.err))
+                        (
+                            "  ✗ ",
+                            style(pal.err).add_modifier(Modifier::BOLD),
+                            style(pal.err),
+                        )
                     };
                     if app.compact_tools && *ok {
                         let all: Vec<&str> = t.lines().collect();
                         let first = all.first().copied().unwrap_or("(kosong)");
-                        let extra = if all.len() > 1 { format!(" (+{} baris)", all.len() - 1) } else { String::new() };
-                        let summary = format!("{}{}", truncate_chars(first, width.saturating_sub(18)), extra);
+                        let extra = if all.len() > 1 {
+                            format!(" (+{} baris)", all.len() - 1)
+                        } else {
+                            String::new()
+                        };
+                        let summary = format!(
+                            "{}{}",
+                            truncate_chars(first, width.saturating_sub(18)),
+                            extra
+                        );
                         plain_prefixed(&mut built, &summary, icon, "    ", icon_st, txt_st, width);
                     } else {
                         plain_prefixed(&mut built, t, icon, "  │ ", icon_st, txt_st, width);
@@ -1269,16 +1438,25 @@ fn draw_chat(f: &mut Frame, area: Rect, app: &mut App, pal: &Palette) {
             let activity = if app.paused {
                 Line::from(vec![
                     Span::styled("⏸ ", style(pal.err).add_modifier(Modifier::BOLD)),
-                    Span::styled("Dijeda — tekan Ctrl+P untuk lanjut atau Esc untuk berhenti", style(pal.warn)),
+                    Span::styled(
+                        "Dijeda — tekan Ctrl+P untuk lanjut atau Esc untuk berhenti",
+                        style(pal.warn),
+                    ),
                 ])
             } else {
                 let spin = SPINNER[app.tick % SPINNER.len()];
                 let label = match &app.active_tool {
-                    Some(t) => format!("Menjalankan {}… ({elapsed})", truncate_chars(t, width.saturating_sub(24))),
+                    Some(t) => format!(
+                        "Menjalankan {}… ({elapsed})",
+                        truncate_chars(t, width.saturating_sub(24))
+                    ),
                     None => format!("Menunggu / menulis respons… ({elapsed})"),
                 };
                 Line::from(vec![
-                    Span::styled(format!("{spin} "), style(pal.border_busy).add_modifier(Modifier::BOLD)),
+                    Span::styled(
+                        format!("{spin} "),
+                        style(pal.border_busy).add_modifier(Modifier::BOLD),
+                    ),
                     Span::styled(label, style(pal.muted)),
                 ])
             };
@@ -1320,7 +1498,9 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     let s = &app.status;
     let iw = info_area.width.saturating_sub(3) as usize;
     let ctx_bar = if let Some(win) = s.context_window.filter(|w| *w > 0) {
-        let pct = ((s.context_tokens as f64 / win as f64) * 100.0).min(100.0).round() as u64;
+        let pct = ((s.context_tokens as f64 / win as f64) * 100.0)
+            .min(100.0)
+            .round() as u64;
         let bar = progress_bar(s.context_tokens as f64 / win as f64, 10);
         let col = context_color(pct, pal);
         Line::from(vec![
@@ -1331,11 +1511,18 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     } else {
         Line::from(vec![
             Span::styled("Konteks ", style(pal.muted)),
-            Span::styled(format!("~{} tok", format_tokens(s.context_tokens)), style(pal.text)),
+            Span::styled(
+                format!("~{} tok", format_tokens(s.context_tokens)),
+                style(pal.text),
+            ),
         ])
     };
     let ctx_detail = if let Some(win) = s.context_window.filter(|w| *w > 0) {
-        format!("{} / {} tok", format_tokens(s.context_tokens), format_tokens(win))
+        format!(
+            "{} / {} tok",
+            format_tokens(s.context_tokens),
+            format_tokens(win)
+        )
     } else {
         format!("{} pesan di sesi", s.message_count)
     };
@@ -1349,18 +1536,27 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     let info_lines = vec![
         Line::from(vec![
             Span::styled("Profil  ", style(pal.muted)),
-            Span::styled(truncate_chars(&s.profile, iw.saturating_sub(8)), style(pal.text).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                truncate_chars(&s.profile, iw.saturating_sub(8)),
+                style(pal.text).add_modifier(Modifier::BOLD),
+            ),
         ]),
         Line::from(vec![
             Span::styled("Model   ", style(pal.muted)),
             Span::styled(
-                truncate_chars(if s.model.is_empty() { "-" } else { &s.model }, iw.saturating_sub(8)),
+                truncate_chars(
+                    if s.model.is_empty() { "-" } else { &s.model },
+                    iw.saturating_sub(8),
+                ),
                 style(pal.accent),
             ),
         ]),
         Line::from(vec![
             Span::styled("Izin    ", style(pal.muted)),
-            Span::styled(s.mode.label(), style(mode_color(s.mode, pal)).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                s.mode.label(),
+                style(mode_color(s.mode, pal)).add_modifier(Modifier::BOLD),
+            ),
             Span::styled("  Plan ", style(pal.muted)),
             Span::styled(
                 if app.plan { "ON" } else { "off" },
@@ -1369,7 +1565,10 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
         ]),
         Line::from(vec![
             Span::styled("Memori  ", style(pal.muted)),
-            Span::styled(if s.memory_on { "on" } else { "off" }, style(if s.memory_on { pal.ok } else { pal.muted })),
+            Span::styled(
+                if s.memory_on { "on" } else { "off" },
+                style(if s.memory_on { pal.ok } else { pal.muted }),
+            ),
             Span::styled("  Cek ", style(pal.muted)),
             Span::styled(
                 if s.unverified { "perlu!" } else { "aman" },
@@ -1377,7 +1576,10 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
             ),
         ]),
         ctx_bar,
-        Line::from(vec![Span::styled("        ", style(pal.muted)), Span::styled(ctx_detail, style(pal.muted))]),
+        Line::from(vec![
+            Span::styled("        ", style(pal.muted)),
+            Span::styled(ctx_detail, style(pal.muted)),
+        ]),
         Line::from(vec![
             Span::styled("Token   ", style(pal.muted)),
             Span::styled(
@@ -1399,7 +1601,10 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     let info_block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(style(pal.border))
-        .title(Span::styled(" sesi & konteks ", style(pal.accent).add_modifier(Modifier::BOLD)));
+        .title(Span::styled(
+            " sesi & konteks ",
+            style(pal.accent).add_modifier(Modifier::BOLD),
+        ));
     f.render_widget(Paragraph::new(info_lines).block(info_block), info_area);
 
     // Panel Tugas
@@ -1445,14 +1650,25 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
                     todo_w,
                 );
             } else {
-                plain_prefixed(&mut todo_lines, t, "• ", "  ", style(pal.accent), style(pal.text), todo_w);
+                plain_prefixed(
+                    &mut todo_lines,
+                    t,
+                    "• ",
+                    "  ",
+                    style(pal.accent),
+                    style(pal.text),
+                    todo_w,
+                );
             }
         }
     }
     let todo_block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(style(pal.border))
-        .title(Span::styled(todo_title, style(pal.accent).add_modifier(Modifier::BOLD)));
+        .title(Span::styled(
+            todo_title,
+            style(pal.accent).add_modifier(Modifier::BOLD),
+        ));
     f.render_widget(Paragraph::new(todo_lines).block(todo_block), todo_area);
 
     if show_keys {
@@ -1497,13 +1713,22 @@ fn draw_input(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     let total_rows = raw.split('\n').count();
 
     let (title, border_col) = if app.paused {
-        (" ⏸ dijeda · Ctrl+P lanjut · Esc stop ".to_string(), pal.border_paused)
+        (
+            " ⏸ dijeda · Ctrl+P lanjut · Esc stop ".to_string(),
+            pal.border_paused,
+        )
     } else if let Some(started) = app.turn_started {
         let spin = SPINNER[app.tick % SPINNER.len()];
         let elapsed = format_duration(started.elapsed());
-        (format!(" {spin} bekerja ({elapsed}) · Enter sela · Ctrl+P jeda · Esc stop "), pal.border_busy)
+        (
+            format!(" {spin} bekerja ({elapsed}) · Enter sela · Ctrl+P jeda · Esc stop "),
+            pal.border_busy,
+        )
     } else if app.plan {
-        (" pesan · MODE PLAN (/go jalankan) ".to_string(), pal.border_plan)
+        (
+            " pesan · MODE PLAN (/go jalankan) ".to_string(),
+            pal.border_plan,
+        )
     } else {
         (" pesan ".to_string(), pal.border_active)
     };
@@ -1511,14 +1736,24 @@ fn draw_input(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     let mut block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(style(border_col))
-        .title(Span::styled(title, style(border_col).add_modifier(Modifier::BOLD)));
+        .title(Span::styled(
+            title,
+            style(border_col).add_modifier(Modifier::BOLD),
+        ));
 
     if !app.hint.is_empty() {
-        block = block.title_bottom(Span::styled(format!(" {} ", clean(&app.hint)), style(pal.accent)));
+        block = block.title_bottom(Span::styled(
+            format!(" {} ", clean(&app.hint)),
+            style(pal.accent),
+        ));
     }
     if total_rows > 1 {
         block = block.title_bottom(
-            Line::from(Span::styled(format!(" baris {}/{} ", row + 1, total_rows), style(pal.muted))).right_aligned(),
+            Line::from(Span::styled(
+                format!(" baris {}/{} ", row + 1, total_rows),
+                style(pal.muted),
+            ))
+            .right_aligned(),
         );
     }
 
@@ -1533,10 +1768,15 @@ fn draw_input(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
             style(pal.muted),
         )]
     } else {
-        raw.split('\n').map(|l| Line::from(Span::styled(clean(l), style(pal.text)))).collect()
+        raw.split('\n')
+            .map(|l| Line::from(Span::styled(clean(l), style(pal.text))))
+            .collect()
     };
 
-    f.render_widget(Paragraph::new(text).scroll((top as u16, left)).block(block), area);
+    f.render_widget(
+        Paragraph::new(text).scroll((top as u16, left)).block(block),
+        area,
+    );
     if app.approval.is_none() && app.question.is_none() && app.model_picker.is_none() {
         f.set_cursor_position((area.x + 1 + col - left, area.y + 1 + (row - top) as u16));
     }
@@ -1545,15 +1785,26 @@ fn draw_input(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
 fn draw_status_bar(f: &mut Frame, area: Rect, app: &App, pal: &Palette) {
     let s = &app.status;
     let ctx_span = if let Some(win) = s.context_window.filter(|w| *w > 0) {
-        let pct = ((s.context_tokens as f64 / win as f64) * 100.0).min(100.0).round() as u64;
+        let pct = ((s.context_tokens as f64 / win as f64) * 100.0)
+            .min(100.0)
+            .round() as u64;
         Span::styled(format!("ctx {pct}%"), style(context_color(pct, pal)))
     } else {
-        Span::styled(format!("ctx ~{}", format_tokens(s.context_tokens)), style(pal.muted))
+        Span::styled(
+            format!("ctx ~{}", format_tokens(s.context_tokens)),
+            style(pal.muted),
+        )
     };
 
     let mut left: Vec<Span<'static>> = vec![
-        Span::styled(format!(" [{}]", s.mode.label()), style(mode_color(s.mode, pal))),
-        Span::styled(format!(" {}·{}", clean(&s.profile), truncate_chars(&s.model, 24)), style(pal.text)),
+        Span::styled(
+            format!(" [{}]", s.mode.label()),
+            style(mode_color(s.mode, pal)),
+        ),
+        Span::styled(
+            format!(" {}·{}", clean(&s.profile), truncate_chars(&s.model, 24)),
+            style(pal.text),
+        ),
         Span::styled(" · ", style(pal.muted)),
         ctx_span,
         Span::styled(
@@ -1595,7 +1846,12 @@ fn draw_menu(f: &mut Frame, input: Rect, app: &App, pal: &Palette) {
         return;
     }
     let height = rows as u16 + 2;
-    let pop = Rect { x: input.x, y: input.y - height, width: input.width, height };
+    let pop = Rect {
+        x: input.x,
+        y: input.y - height,
+        width: input.width,
+        height,
+    };
     let sel = app.menu_sel.min(found.len() - 1);
     let top = sel.saturating_sub(rows - 1);
     let wide = found.iter().map(|m| m.0.chars().count()).max().unwrap_or(0);
@@ -1626,7 +1882,10 @@ fn draw_menu(f: &mut Frame, input: Rect, app: &App, pal: &Palette) {
             format!(" perintah ({}/{}) ", sel + 1, found.len()),
             style(pal.accent).add_modifier(Modifier::BOLD),
         ))
-        .title_bottom(Span::styled(" ↑↓ pilih  Tab/Enter isi  Esc tutup ", style(pal.muted)));
+        .title_bottom(Span::styled(
+            " ↑↓ pilih  Tab/Enter isi  Esc tutup ",
+            style(pal.muted),
+        ));
     f.render_widget(Clear, pop);
     f.render_widget(Paragraph::new(lines).block(block), pop);
 }
@@ -1635,13 +1894,20 @@ fn draw_question(f: &mut Frame, area: Rect, input: Rect, q: &Question, pal: &Pal
     let width = input.width.clamp(24, area.width);
     let inner_w = width.saturating_sub(4).max(10) as usize;
     let mut body: Vec<Line<'static>> = wrap(
-        vec![Span::styled(clean(&q.prompt), style(pal.text).add_modifier(Modifier::BOLD))],
+        vec![Span::styled(
+            clean(&q.prompt),
+            style(pal.text).add_modifier(Modifier::BOLD),
+        )],
         inner_w,
     );
     body.push(Line::default());
     for (i, opt) in q.options.iter().enumerate() {
         let active = i == q.selected;
-        let prefix = if active { format!(" ▸ {}. ", i + 1) } else { format!("   {}. ", i + 1) };
+        let prefix = if active {
+            format!(" ▸ {}. ", i + 1)
+        } else {
+            format!("   {}. ", i + 1)
+        };
         let st = if active {
             style(pal.accent).add_modifier(Modifier::REVERSED | Modifier::BOLD)
         } else {
@@ -1656,12 +1922,23 @@ fn draw_question(f: &mut Frame, area: Rect, input: Rect, q: &Question, pal: &Pal
     }
     let max_h = input.y.saturating_sub(1);
     let height = (body.len() as u16 + 2).min(max_h).max(4);
-    let pop = Rect { x: input.x, y: input.y.saturating_sub(height), width, height };
+    let pop = Rect {
+        x: input.x,
+        y: input.y.saturating_sub(height),
+        width,
+        height,
+    };
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(style(pal.border_active))
-        .title(Span::styled(" klarifikasi ", style(pal.accent).add_modifier(Modifier::BOLD)))
-        .title_bottom(Span::styled(" ↑↓/1-4 pilih  Enter kirim  Esc lewati ", style(pal.muted)));
+        .title(Span::styled(
+            " klarifikasi ",
+            style(pal.accent).add_modifier(Modifier::BOLD),
+        ))
+        .title_bottom(Span::styled(
+            " ↑↓/1-4 pilih  Enter kirim  Esc lewati ",
+            style(pal.muted),
+        ));
     f.render_widget(Clear, pop);
     f.render_widget(Paragraph::new(body).block(block), pop);
 }
@@ -1671,7 +1948,11 @@ fn draw_model_picker(f: &mut Frame, area: Rect, input: Rect, mp: &ModelPicker, p
     let inner_w = width.saturating_sub(4).max(10) as usize;
     let filtered = mp.filtered();
     let max_list_rows = (input.y.saturating_sub(5) as usize).clamp(1, 12);
-    let sel = if filtered.is_empty() { 0 } else { mp.selected.min(filtered.len() - 1) };
+    let sel = if filtered.is_empty() {
+        0
+    } else {
+        mp.selected.min(filtered.len() - 1)
+    };
     let top = sel.saturating_sub(max_list_rows - 1);
 
     let mut body: Vec<Line<'static>> = Vec::new();
@@ -1683,14 +1964,20 @@ fn draw_model_picker(f: &mut Frame, area: Rect, input: Rect, mp: &ModelPicker, p
     } else {
         Line::from(vec![
             Span::styled("Filter: ", style(pal.accent)),
-            Span::styled(clean(&mp.filter), style(pal.text).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                clean(&mp.filter),
+                style(pal.text).add_modifier(Modifier::BOLD),
+            ),
         ])
     };
     body.push(filter_line);
     body.push(Line::styled("─".repeat(inner_w.min(48)), style(pal.border)));
 
     if filtered.is_empty() {
-        body.push(Line::styled("  (tidak ada model yang cocok)", style(pal.muted)));
+        body.push(Line::styled(
+            "  (tidak ada model yang cocok)",
+            style(pal.muted),
+        ));
     } else {
         for (i, id) in filtered.iter().enumerate().skip(top).take(max_list_rows) {
             let active = *id == &mp.current;
@@ -1708,8 +1995,15 @@ fn draw_model_picker(f: &mut Frame, area: Rect, input: Rect, mp: &ModelPicker, p
         }
     }
 
-    let height = (body.len() as u16 + 2).min(input.y.saturating_sub(1)).max(5);
-    let pop = Rect { x: input.x, y: input.y.saturating_sub(height), width, height };
+    let height = (body.len() as u16 + 2)
+        .min(input.y.saturating_sub(1))
+        .max(5);
+    let pop = Rect {
+        x: input.x,
+        y: input.y.saturating_sub(height),
+        width,
+        height,
+    };
     let count = if filtered.is_empty() {
         format!("0/{}", mp.models.len())
     } else {
@@ -1722,7 +2016,10 @@ fn draw_model_picker(f: &mut Frame, area: Rect, input: Rect, mp: &ModelPicker, p
             format!(" pilih model ({count}) "),
             style(pal.accent).add_modifier(Modifier::BOLD),
         ))
-        .title_bottom(Span::styled(" ↑↓ pilih  ketik filter  Enter pakai  Esc batal ", style(pal.muted)));
+        .title_bottom(Span::styled(
+            " ↑↓ pilih  ketik filter  Enter pakai  Esc batal ",
+            style(pal.muted),
+        ));
     f.render_widget(Clear, pop);
     f.render_widget(Paragraph::new(body).block(block), pop);
 }
@@ -1748,8 +2045,14 @@ fn draw_approval(f: &mut Frame, area: Rect, p: &mut Pending, pal: &Palette) {
         .border_type(BorderType::Rounded)
         .border_style(style(color))
         .title(Line::from(vec![
-            Span::styled(label, style(color).add_modifier(Modifier::REVERSED | Modifier::BOLD)),
-            Span::styled(format!(" {} ", clean(&p.title)), style(pal.text).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                label,
+                style(color).add_modifier(Modifier::REVERSED | Modifier::BOLD),
+            ),
+            Span::styled(
+                format!(" {} ", clean(&p.title)),
+                style(pal.text).add_modifier(Modifier::BOLD),
+            ),
         ]))
         .title_bottom(Span::styled(
             " [y] sekali  [a] selalu sesi ini  [n/Esc] tolak  ↑↓/PgUp/PgDn gulir ",
@@ -1758,8 +2061,11 @@ fn draw_approval(f: &mut Frame, area: Rect, p: &mut Pending, pal: &Palette) {
     if total > h {
         let end = (p.scroll + h).min(total);
         block = block.title_top(
-            Line::from(Span::styled(format!(" {}-{}/{} ", p.scroll + 1, end, total), style(pal.muted)))
-                .right_aligned(),
+            Line::from(Span::styled(
+                format!(" {}-{}/{} ", p.scroll + 1, end, total),
+                style(pal.muted),
+            ))
+            .right_aligned(),
         );
     }
     f.render_widget(Clear, pop);
@@ -1792,7 +2098,8 @@ fn draw(f: &mut Frame, app: &mut App) {
     } else {
         0
     };
-    let [chat, side_area] = Layout::horizontal([Constraint::Min(20), Constraint::Length(side)]).areas(main);
+    let [chat, side_area] =
+        Layout::horizontal([Constraint::Min(20), Constraint::Length(side)]).areas(main);
 
     draw_chat(f, chat, app, &pal);
     if side > 0 {
@@ -1844,7 +2151,11 @@ mod tests {
         fs::write(base.join(".git").join("HEAD"), "ref: refs/heads/feat/tui\n").unwrap();
         assert_eq!(read_git_branch(&sub).as_deref(), Some("feat/tui"));
 
-        fs::write(base.join(".git").join("HEAD"), "0123456789abcdef0123456789abcdef01234567\n").unwrap();
+        fs::write(
+            base.join(".git").join("HEAD"),
+            "0123456789abcdef0123456789abcdef01234567\n",
+        )
+        .unwrap();
         assert_eq!(read_git_branch(&sub).as_deref(), Some("0123456"));
 
         let _ = fs::remove_dir_all(&base);
@@ -1887,9 +2198,13 @@ mod tests {
 
         // Chat items + question + approval on narrow terminal
         app.items.push(Item::User("rapikan tampilan TUI".into()));
-        app.items.push(Item::Tool("read_file src/tui/mod.rs".into()));
-        app.items.push(Item::Output(true, "baris 1\nbaris 2".into()));
-        app.items.push(Item::Assistant("## Selesai\n- [x] Header\n```rust\nfn ok() {}\n```".into()));
+        app.items
+            .push(Item::Tool("read_file src/tui/mod.rs".into()));
+        app.items
+            .push(Item::Output(true, "baris 1\nbaris 2".into()));
+        app.items.push(Item::Assistant(
+            "## Selesai\n- [x] Header\n```rust\nfn ok() {}\n```".into(),
+        ));
         let (tx_q, _rx_q) = oneshot::channel();
         app.question = Some(Question {
             prompt: "Pilih gaya?".into(),

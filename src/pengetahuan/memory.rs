@@ -1,7 +1,10 @@
 //! Memori jangka panjang sebagai file markdown, bisa dibaca dan diedit sendiri.
 use crate::redact::redact;
 use anyhow::{bail, Result};
-use std::{fs, path::{Path, PathBuf}};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 const MAX_FILE: usize = 8_000;
 pub const SCOPES: [&str; 3] = ["profile", "preferences", "project"];
@@ -62,15 +65,25 @@ pub fn forget(home: &Path, root: &Path, needle: &str) -> Result<String> {
     let mut removed = Vec::new();
     for scope in SCOPES {
         let p = path(home, root, scope)?;
-        let Ok(text) = fs::read_to_string(&p) else { continue };
-        let (gone, kept): (Vec<&str>, Vec<&str>) =
-            text.lines().partition(|l| l.to_lowercase().contains(&needle));
+        let Ok(text) = fs::read_to_string(&p) else {
+            continue;
+        };
+        let (gone, kept): (Vec<&str>, Vec<&str>) = text
+            .lines()
+            .partition(|l| l.to_lowercase().contains(&needle));
         if !gone.is_empty() {
-            fs::write(&p, kept.iter().map(|l| format!("{l}\n")).collect::<String>())?;
+            fs::write(
+                &p,
+                kept.iter().map(|l| format!("{l}\n")).collect::<String>(),
+            )?;
             removed.extend(gone.iter().map(|l| format!("[{scope}] {l}")));
         }
     }
-    Ok(if removed.is_empty() { "tidak ada yang cocok".into() } else { format!("dihapus:\n{}", removed.join("\n")) })
+    Ok(if removed.is_empty() {
+        "tidak ada yang cocok".into()
+    } else {
+        format!("dihapus:\n{}", removed.join("\n"))
+    })
 }
 
 pub fn render(home: &Path, root: &Path) -> String {
