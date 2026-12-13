@@ -1,0 +1,2 @@
+prompt = "Ganti nama fungsi hitung menjadi hitung_total di semua file."
+check = "findstr /c:\"hitung_total(\" main.py && findstr /c:\"def hitung_total\" util.py"

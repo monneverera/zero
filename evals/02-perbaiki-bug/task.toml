@@ -1,0 +1,2 @@
+prompt = "cargo test di project ini gagal. Perbaiki bug-nya di src/lib.rs tanpa mengubah tes."
+check = "cargo test"

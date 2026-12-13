@@ -1,0 +1,3 @@
+prompt = "Buat file halo.txt berisi tulisan: halo zero"
+expect_file = "halo.txt"
+expect_contains = "halo zero"
