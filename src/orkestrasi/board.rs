@@ -62,10 +62,7 @@ impl Board {
     }
 
     pub fn save(&self, home: &Path) -> Result<()> {
-        Ok(write_atomic(
-            &Self::file(home),
-            &serde_json::to_vec_pretty(self)?,
-        )?)
+        Ok(write_atomic(&Self::file(home), &serde_json::to_vec_pretty(self)?)?)
     }
 
     pub fn add(&mut self, title: &str, detail: &str, deps: Vec<u32>, write: bool) -> Result<u32> {
@@ -73,10 +70,7 @@ impl Board {
             bail!("judul tugas kosong");
         }
         // Dependensi hanya ke tugas yang sudah ada, jadi tidak mungkin melingkar.
-        if let Some(bad) = deps
-            .iter()
-            .find(|d| !self.tasks.iter().any(|t| t.id == **d))
-        {
+        if let Some(bad) = deps.iter().find(|d| !self.tasks.iter().any(|t| t.id == **d)) {
             bail!("dependensi #{bad} tidak ada");
         }
         self.next += 1;
@@ -92,24 +86,13 @@ impl Board {
     }
 
     pub fn get_mut(&mut self, id: u32) -> Result<&mut Task> {
-        self.tasks
-            .iter_mut()
-            .find(|t| t.id == id)
-            .ok_or_else(|| anyhow!("tugas #{id} tidak ada"))
+        self.tasks.iter_mut().find(|t| t.id == id).ok_or_else(|| anyhow!("tugas #{id} tidak ada"))
     }
 
     /// Tugas todo yang semua dependensinya sudah selesai.
     pub fn ready(&self) -> Vec<Task> {
-        let done = |id: &u32| {
-            self.tasks
-                .iter()
-                .any(|t| t.id == *id && t.status == Status::Done)
-        };
-        self.tasks
-            .iter()
-            .filter(|t| t.status == Status::Todo && t.deps.iter().all(done))
-            .cloned()
-            .collect()
+        let done = |id: &u32| self.tasks.iter().any(|t| t.id == *id && t.status == Status::Done);
+        self.tasks.iter().filter(|t| t.status == Status::Todo && t.deps.iter().all(done)).cloned().collect()
     }
 
     /// Tugas yang ditinggal mati (heartbeat basi) dikembalikan ke todo.
@@ -135,20 +118,9 @@ impl Board {
         }
         let mut out = String::new();
         for t in &self.tasks {
-            let deps = if t.deps.is_empty() {
-                String::new()
-            } else {
-                format!("  (butuh {:?})", t.deps)
-            };
-            let files = if t.attachments.is_empty() {
-                String::new()
-            } else {
-                format!("  📎{}", t.attachments.len())
-            };
-            out.push_str(&format!(
-                "#{} [{:?}] {}{deps}{files}\n",
-                t.id, t.status, t.title
-            ));
+            let deps = if t.deps.is_empty() { String::new() } else { format!("  (butuh {:?})", t.deps) };
+            let files = if t.attachments.is_empty() { String::new() } else { format!("  📎{}", t.attachments.len()) };
+            out.push_str(&format!("#{} [{:?}] {}{deps}{files}\n", t.id, t.status, t.title));
         }
         out
     }
@@ -161,10 +133,7 @@ impl Lock {
     pub fn acquire(home: &Path) -> Result<Self> {
         fs::create_dir_all(home)?;
         let path = home.join("board.lock");
-        let age = fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok());
+        let age = fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
         if age.is_some_and(|a| a.as_millis() as u64 > STALE_MS) {
             let _ = fs::remove_file(&path);
         }

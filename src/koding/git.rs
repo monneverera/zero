@@ -1,33 +1,19 @@
 //! Tool git. Baca (git_read) terpisah dari tulis (git_write) supaya izinnya beda.
 use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
-use std::{
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::{path::Path, process::{Command, Stdio}};
 
 fn run(root: &Path, args: &[&str]) -> Result<String> {
     // fsmonitor dan diff eksternal dari config repo bisa menjalankan program, jadi dimatikan.
     let out = Command::new("git")
-        .args([
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.pager=cat",
-            "-c",
-            "core.quotepath=false",
-        ])
+        .args(["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "core.quotepath=false"])
         .args(args)
         .current_dir(root)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .output()
         .map_err(|e| anyhow!("git tidak bisa dijalankan: {e}"))?;
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if !out.status.success() {
         bail!("git {}: {}", args.first().unwrap_or(&""), text.trim());
     }
@@ -38,8 +24,7 @@ fn safe_name(s: &str) -> Result<&str> {
     let ok = !s.is_empty()
         && !s.starts_with('-')
         && !s.contains("..")
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-_./~^".contains(c));
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./~^".contains(c));
     if !ok {
         bail!("nama tidak valid: {s}");
     }
@@ -47,12 +32,7 @@ fn safe_name(s: &str) -> Result<&str> {
 }
 
 fn paths(args: &Value) -> Vec<&str> {
-    args["paths"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect()
+    args["paths"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
 }
 
 fn with_paths<'a>(mut base: Vec<&'a str>, paths: &[&'a str]) -> Vec<&'a str> {
@@ -77,10 +57,7 @@ pub fn read(root: &Path, args: &Value) -> Result<String> {
             }
             run(root, &with_paths(base, &p))?
         }
-        "log" => run(
-            root,
-            &with_paths(vec!["log", "--oneline", "--decorate", "-n", "30"], &p),
-        )?,
+        "log" => run(root, &with_paths(vec!["log", "--oneline", "--decorate", "-n", "30"], &p))?,
         "show" => {
             let rev = safe_name(args["rev"].as_str().unwrap_or("HEAD"))?;
             run(root, &["show", "--no-ext-diff", "--no-textconv", rev, "--"])?
@@ -89,11 +66,7 @@ pub fn read(root: &Path, args: &Value) -> Result<String> {
         "worktrees" => run(root, &["worktree", "list"])?,
         other => bail!("action tidak dikenal: {other}"),
     };
-    Ok(if out.trim().is_empty() {
-        "(kosong)".into()
-    } else {
-        out
-    })
+    Ok(if out.trim().is_empty() { "(kosong)".into() } else { out })
 }
 
 pub fn preview(root: &Path, args: &Value) -> Result<String> {
@@ -114,12 +87,7 @@ pub fn preview(root: &Path, args: &Value) -> Result<String> {
 }
 
 pub fn write(root: &Path, args: &Value) -> Result<String> {
-    let name = || {
-        args["name"]
-            .as_str()
-            .ok_or_else(|| anyhow!("'name' wajib"))
-            .and_then(safe_name)
-    };
+    let name = || args["name"].as_str().ok_or_else(|| anyhow!("'name' wajib")).and_then(safe_name);
     match args["action"].as_str().unwrap_or("") {
         "commit" => {
             let message = args["message"].as_str().filter(|m| !m.trim().is_empty());

@@ -8,17 +8,13 @@ impl Agent {
             "/pause" | "/unpause" => {
                 let on = cmd == "/pause";
                 match set_paused(&self.home, on) {
-                    Ok(()) if on => {
-                        self.notice("stop darurat AKTIF untuk semua proses zero. Cabut: /unpause")
-                    }
+                    Ok(()) if on => self.notice("stop darurat AKTIF untuk semua proses zero. Cabut: /unpause"),
                     Ok(()) => self.notice("stop darurat dicabut"),
                     Err(e) => self.notice(format!("gagal: {e}")),
                 }
             }
             "/board" => {
-                let text = Board::load(&self.home)
-                    .map(|b| b.render())
-                    .unwrap_or_else(|e| format!("{e:#}"));
+                let text = Board::load(&self.home).map(|b| b.render()).unwrap_or_else(|e| format!("{e:#}"));
                 self.notice(text);
             }
             "/orchestrate" if !rest.is_empty() && !self.plan => {
@@ -38,9 +34,7 @@ impl Agent {
                     Err(e) => self.notice(format!("orchestrator: {e:#}")),
                 }
             }
-            "/orchestrate" => {
-                self.notice("format: /orchestrate <tujuan> (tidak bisa di mode plan)")
-            }
+            "/orchestrate" => self.notice("format: /orchestrate <tujuan> (tidak bisa di mode plan)"),
             "/group" => match rest.split_once(' ') {
                 Some((names, topic)) => {
                     let events = self.events.clone();
@@ -48,9 +42,7 @@ impl Agent {
                         let _ = events.send(Event::Notice(text));
                     };
                     let root = self.tools.root.clone();
-                    if let Err(e) =
-                        bots::group(&root, &self.home, names, topic, &ctl.cancel, &say).await
-                    {
+                    if let Err(e) = bots::group(&root, &self.home, names, topic, &ctl.cancel, &say).await {
                         self.notice(format!("{e:#}"));
                     }
                 }

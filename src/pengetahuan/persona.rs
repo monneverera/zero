@@ -2,34 +2,18 @@
 use std::{fs, path::Path};
 
 const BUILTIN: [(&str, &str); 3] = [
-    (
-        "ringkas",
-        "Jawab sependek mungkin: hasil dulu, tanpa basa-basi.",
-    ),
-    (
-        "guru",
-        "Jelaskan alasan di balik setiap langkah dengan contoh sederhana.",
-    ),
-    (
-        "santai",
-        "Pakai bahasa Indonesia santai seperti ngobrol sama teman.",
-    ),
+    ("ringkas", "Jawab sependek mungkin: hasil dulu, tanpa basa-basi."),
+    ("guru", "Jelaskan alasan di balik setiap langkah dengan contoh sederhana."),
+    ("santai", "Pakai bahasa Indonesia santai seperti ngobrol sama teman."),
 ];
 
 fn valid(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+    !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')
 }
 
 pub fn list(home: &Path) -> Vec<String> {
     let mut out: Vec<String> = BUILTIN.iter().map(|(n, _)| n.to_string()).collect();
-    for entry in fs::read_dir(home.join("personalities"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
+    for entry in fs::read_dir(home.join("personalities")).into_iter().flatten().flatten() {
         if let Some(n) = entry.file_name().to_string_lossy().strip_suffix(".md") {
             if !out.iter().any(|o| o == n) {
                 out.push(n.to_string());
@@ -44,12 +28,7 @@ fn text(home: &Path, name: &str) -> Option<String> {
         return None;
     }
     let custom = fs::read_to_string(home.join("personalities").join(format!("{name}.md"))).ok();
-    custom.or_else(|| {
-        BUILTIN
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, t)| t.to_string())
-    })
+    custom.or_else(|| BUILTIN.iter().find(|(n, _)| *n == name).map(|(_, t)| t.to_string()))
 }
 
 pub fn exists(home: &Path, name: &str) -> bool {
@@ -70,9 +49,7 @@ pub fn set(home: &Path, name: &str) -> std::io::Result<()> {
 }
 
 pub fn current(home: &Path) -> Option<String> {
-    fs::read_to_string(home.join("personality"))
-        .ok()
-        .map(|s| s.trim().to_string())
+    fs::read_to_string(home.join("personality")).ok().map(|s| s.trim().to_string())
 }
 
 /// Bagian system prompt. Hanya gaya; tidak boleh mengubah aturan izin.

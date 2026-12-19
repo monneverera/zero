@@ -1,5 +1,4 @@
 //! Tool file, shell, web, dan dokumen.
-pub mod browser;
 pub mod custom;
 pub mod docs;
 pub mod extras;

@@ -2,18 +2,10 @@
 use crate::llm::Message;
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    io::Write,
-    path::Path,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{fs, io::Write, path::Path, time::{SystemTime, UNIX_EPOCH}};
 
 pub fn now_ms() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,15 +23,7 @@ pub struct Session {
 
 impl Default for Session {
     fn default() -> Self {
-        Self {
-            id: now_ms().to_string(),
-            title: None,
-            messages: vec![],
-            input_tokens: 0,
-            output_tokens: 0,
-            cached_tokens: 0,
-            cost_usd: 0.0,
-        }
+        Self { id: now_ms().to_string(), title: None, messages: vec![], input_tokens: 0, output_tokens: 0, cached_tokens: 0, cost_usd: 0.0 }
     }
 }
 
@@ -68,9 +52,7 @@ impl Session {
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             bail!("id sesi tidak valid");
         }
-        Ok(fs::remove_file(
-            home.join("sessions").join(format!("{id}.json")),
-        )?)
+        Ok(fs::remove_file(home.join("sessions").join(format!("{id}.json")))?)
     }
 
     pub fn fork(&self) -> Self {
@@ -89,11 +71,7 @@ impl Session {
                 let name = e.file_name().into_string().ok()?;
                 let id = name.strip_suffix(".json")?.to_string();
                 let s = Session::load(home, &id).ok()?;
-                let found = s
-                    .messages
-                    .iter()
-                    .find(|m| m.role == "user")
-                    .and_then(|m| m.content.clone());
+                let found = s.messages.iter().find(|m| m.role == "user").and_then(|m| m.content.clone());
                 let first = s.title.clone().or(found)?;
                 Some((id, first.replace('\n', " ").chars().take(60).collect()))
             })
@@ -110,11 +88,7 @@ pub fn audit(home: &Path, session: &str, tool: &str, args: &str, outcome: &str) 
         "ts_ms": now_ms() as u64, "session": session, "tool": tool, "args": args, "outcome": outcome
     });
     let _ = fs::create_dir_all(home);
-    if let Ok(mut f) = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(home.join("audit.jsonl"))
-    {
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(home.join("audit.jsonl")) {
         let _ = writeln!(f, "{line}");
     }
 }

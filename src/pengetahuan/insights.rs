@@ -1,17 +1,10 @@
 //! Pencarian sesi berperingkat, statistik pemakaian, export, dan timeline belajar.
-use crate::{
-    session::{now_ms, Session},
-    skills,
-};
+use crate::{session::{now_ms, Session}, skills};
 use anyhow::Result;
 use std::{collections::BTreeMap, fs, path::Path};
 
 fn terms(text: &str) -> Vec<String> {
-    text.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|t| t.len() > 1)
-        .map(String::from)
-        .collect()
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|t| t.len() > 1).map(String::from).collect()
 }
 
 /// Peringkat BM25 sederhana per sesi, dengan satu cuplikan terbaik.
@@ -47,8 +40,7 @@ pub fn search(home: &Path, query: &str) -> String {
             }
             let df = docs.iter().filter(|d| d.1.contains(t)).count() as f64;
             let idf = (1.0 + (count - df + 0.5) / (df + 0.5)).ln();
-            score +=
-                idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * words.len() as f64 / average.max(1.0)));
+            score += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * words.len() as f64 / average.max(1.0)));
         }
         if score > 0.0 {
             let best = text
@@ -62,16 +54,8 @@ pub fn search(home: &Path, query: &str) -> String {
         }
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let out: Vec<String> = scored
-        .iter()
-        .take(10)
-        .map(|(_, id, line)| format!("{id}  {line}"))
-        .collect();
-    if out.is_empty() {
-        "tidak ditemukan".into()
-    } else {
-        out.join("\n")
-    }
+    let out: Vec<String> = scored.iter().take(10).map(|(_, id, line)| format!("{id}  {line}")).collect();
+    if out.is_empty() { "tidak ditemukan".into() } else { out.join("\n") }
 }
 
 pub fn report(home: &Path) -> String {
@@ -88,10 +72,7 @@ pub fn report(home: &Path) -> String {
         }
     }
     let mut tools: BTreeMap<String, u64> = BTreeMap::new();
-    for line in fs::read_to_string(home.join("audit.jsonl"))
-        .unwrap_or_default()
-        .lines()
-    {
+    for line in fs::read_to_string(home.join("audit.jsonl")).unwrap_or_default().lines() {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
             if let Some(t) = v["tool"].as_str() {
                 *tools.entry(t.to_string()).or_default() += 1;
@@ -100,28 +81,14 @@ pub fn report(home: &Path) -> String {
     }
     let mut top: Vec<(String, u64)> = tools.into_iter().collect();
     top.sort_by(|a, b| b.1.cmp(&a.1));
-    let top: Vec<String> = top
-        .iter()
-        .take(8)
-        .map(|(t, n)| format!("{t} {n}x"))
-        .collect();
-    format!(
-        "{sessions} sesi · in {input} out {output} · ${cost:.4}\ntool tersering: {}",
-        top.join(", ")
-    )
+    let top: Vec<String> = top.iter().take(8).map(|(t, n)| format!("{t} {n}x")).collect();
+    format!("{sessions} sesi · in {input} out {output} · ${cost:.4}\ntool tersering: {}", top.join(", "))
 }
 
 pub fn export(home: &Path, session: &Session) -> Result<String> {
-    let mut out = format!(
-        "# Sesi {}\n",
-        session.title.clone().unwrap_or_else(|| session.id.clone())
-    );
+    let mut out = format!("# Sesi {}\n", session.title.clone().unwrap_or_else(|| session.id.clone()));
     for m in &session.messages {
-        if let Some(text) = m
-            .content
-            .as_deref()
-            .filter(|t| !t.is_empty() && m.role != "tool")
-        {
+        if let Some(text) = m.content.as_deref().filter(|t| !t.is_empty() && m.role != "tool") {
             out.push_str(&format!("\n## {}\n\n{text}\n", m.role));
         }
     }
@@ -152,16 +119,7 @@ pub fn journey(home: &Path, root: &Path) -> String {
     items.sort_by(|a, b| a.0.cmp(&b.0));
     let out: Vec<String> = items
         .into_iter()
-        .map(|(t, label)| {
-            format!(
-                "{}  {label}",
-                chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d")
-            )
-        })
+        .map(|(t, label)| format!("{}  {label}", chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d")))
         .collect();
-    if out.is_empty() {
-        "belum ada yang dipelajari".into()
-    } else {
-        out.join("\n")
-    }
+    if out.is_empty() { "belum ada yang dipelajari".into() } else { out.join("\n") }
 }

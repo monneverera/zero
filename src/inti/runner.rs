@@ -8,11 +8,7 @@ use crate::{
     session::Session,
 };
 use anyhow::Result;
-use std::{
-    path::PathBuf,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{path::PathBuf, sync::Arc, time::{Duration, Instant}};
 use tokio_util::sync::CancellationToken;
 
 pub struct Done {
@@ -22,22 +18,8 @@ pub struct Done {
 }
 
 /// Aksi yang butuh izin hanya lolos kalau nama tool ada di `allow` dan tidak berisiko.
-pub async fn run(
-    root: PathBuf,
-    profile: Option<String>,
-    session: Session,
-    prompt: String,
-    allow: Vec<String>,
-) -> Result<Done> {
-    run_with(
-        root,
-        profile,
-        session,
-        prompt,
-        allow,
-        CancellationToken::new(),
-    )
-    .await
+pub async fn run(root: PathBuf, profile: Option<String>, session: Session, prompt: String, allow: Vec<String>) -> Result<Done> {
+    run_with(root, profile, session, prompt, allow, CancellationToken::new()).await
 }
 
 pub async fn run_with(
@@ -57,10 +39,7 @@ pub async fn run_with(
     agent.set_unattended();
     let home = config::home()?;
     let worker = tokio::spawn(async move {
-        let ctl = Control {
-            cancel: cancel.clone(),
-            ..Control::default()
-        };
+        let ctl = Control { cancel: cancel.clone(), ..Control::default() };
         // Batas 15 menit, dan stop darurat.
         let limit = tokio::spawn(async move {
             let end = Instant::now() + Duration::from_secs(900);
@@ -81,12 +60,8 @@ pub async fn run_with(
             Event::Delta(t) => output.push_str(&t),
             Event::Tool(_) if !output.is_empty() && !output.ends_with('\n') => output.push('\n'),
             Event::Notice(t) => notes.push_str(&format!("· {t}\n")),
-            Event::Approval {
-                title,
-                risky,
-                reply,
-                ..
-            } => {
+            Event::Mcp(v) => v.iter().for_each(|t| notes.push_str(&format!("· {t}\n"))),
+            Event::Approval { title, risky, reply, .. } => {
                 let name = title.split_whitespace().next().unwrap_or("");
                 // Edit otomatis tidak boleh menyentuh .git atau .zero.
                 let path = title.split_once(' ').map_or("", |(_, p)| p);
@@ -105,9 +80,5 @@ pub async fn run_with(
     if !ok || output.is_empty() {
         output.push_str(&format!("\n{notes}"));
     }
-    Ok(Done {
-        ok,
-        output: output.trim().to_string(),
-        session,
-    })
+    Ok(Done { ok, output: output.trim().to_string(), session })
 }

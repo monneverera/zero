@@ -55,11 +55,7 @@ pub fn find_program(name: &str) -> Option<PathBuf> {
     if direct.is_absolute() {
         return direct.is_file().then(|| direct.to_path_buf());
     }
-    let exts: &[&str] = if cfg!(windows) {
-        &[".exe", ".cmd", ".bat"]
-    } else {
-        &[""]
-    };
+    let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat"] } else { &[""] };
     std::env::split_paths(&std::env::var_os("PATH")?)
         .filter(|d| d.is_absolute())
         .flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}"))))
@@ -111,18 +107,13 @@ fn uri(path: &Path) -> String {
 
 fn key(uri: &str) -> String {
     let d = decode(uri);
-    if cfg!(windows) {
-        d.to_lowercase()
-    } else {
-        d
-    }
+    if cfg!(windows) { d.to_lowercase() } else { d }
 }
 
 async fn send(stdin: &Mutex<ChildStdin>, msg: &Value) -> Result<()> {
     let body = msg.to_string();
     let mut w = stdin.lock().await;
-    w.write_all(format!("Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
-        .await?;
+    w.write_all(format!("Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes()).await?;
     w.flush().await?;
     Ok(())
 }
@@ -150,30 +141,18 @@ async fn read_message(r: &mut BufReader<ChildStdout>) -> Option<Value> {
     serde_json::from_slice(&body).ok()
 }
 
-async fn reader(
-    mut out: BufReader<ChildStdout>,
-    stdin: Arc<Mutex<ChildStdin>>,
-    waiting: Waiting,
-    diags: Diags,
-) {
+async fn reader(mut out: BufReader<ChildStdout>, stdin: Arc<Mutex<ChildStdin>>, waiting: Waiting, diags: Diags) {
     while let Some(msg) = read_message(&mut out).await {
         let method = msg["method"].as_str();
         match (msg.get("id"), method) {
             // Permintaan dari server: jawab kosong supaya tidak menggantung.
             (Some(id), Some(m)) => {
                 let result = if m == "workspace/configuration" {
-                    json!(vec![
-                        Value::Null;
-                        msg["params"]["items"].as_array().map_or(0, Vec::len)
-                    ])
+                    json!(vec![Value::Null; msg["params"]["items"].as_array().map_or(0, Vec::len)])
                 } else {
                     Value::Null
                 };
-                let _ = send(
-                    &stdin,
-                    &json!({"jsonrpc": "2.0", "id": id, "result": result}),
-                )
-                .await;
+                let _ = send(&stdin, &json!({"jsonrpc": "2.0", "id": id, "result": result})).await;
             }
             (Some(id), None) => {
                 let tx = id.as_u64().and_then(|i| waiting.lock().ok()?.remove(&i));
@@ -189,10 +168,7 @@ async fn reader(
                 if let (Some(u), Ok(mut d)) = (msg["params"]["uri"].as_str(), diags.lock()) {
                     let slot = d.entry(key(u)).or_default();
                     slot.0 += 1;
-                    slot.1 = msg["params"]["diagnostics"]
-                        .as_array()
-                        .cloned()
-                        .unwrap_or_default();
+                    slot.1 = msg["params"]["diagnostics"].as_array().cloned().unwrap_or_default();
                 }
             }
             _ => {}
@@ -205,12 +181,8 @@ async fn reader(
 
 impl Server {
     async fn start(command: &[String], root: &Path) -> Result<Arc<Self>> {
-        let program = find_program(&command[0]).ok_or_else(|| {
-            anyhow!(
-                "language server '{}' belum terpasang / tidak ada di PATH",
-                command[0]
-            )
-        })?;
+        let program = find_program(&command[0])
+            .ok_or_else(|| anyhow!("language server '{}' belum terpasang / tidak ada di PATH", command[0]))?;
         let mut cmd = Command::new(program);
         cmd.args(&command[1..])
             .current_dir(root)
@@ -220,18 +192,11 @@ impl Server {
             .kill_on_drop(true);
         crate::tools::scrub_env(&mut cmd);
         let mut child = cmd.spawn()?;
-        let stdin = Arc::new(Mutex::new(
-            child.stdin.take().ok_or_else(|| anyhow!("tanpa stdin"))?,
-        ));
+        let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or_else(|| anyhow!("tanpa stdin"))?));
         let stdout = BufReader::new(child.stdout.take().ok_or_else(|| anyhow!("tanpa stdout"))?);
         let waiting = Waiting::default();
         let diags = Diags::default();
-        tokio::spawn(reader(
-            stdout,
-            stdin.clone(),
-            waiting.clone(),
-            diags.clone(),
-        ));
+        tokio::spawn(reader(stdout, stdin.clone(), waiting.clone(), diags.clone()));
         let server = Arc::new(Self {
             stdin,
             waiting,
@@ -241,40 +206,26 @@ impl Server {
             _child: child,
         });
         server
-            .request(
-                "initialize",
-                json!({
-                    "processId": std::process::id(),
-                    "rootUri": uri(root),
-                    "workspaceFolders": [{"uri": uri(root), "name": "root"}],
-                    "capabilities": {"textDocument": {"publishDiagnostics": {}}}
-                }),
-            )
+            .request("initialize", json!({
+                "processId": std::process::id(),
+                "rootUri": uri(root),
+                "workspaceFolders": [{"uri": uri(root), "name": "root"}],
+                "capabilities": {"textDocument": {"publishDiagnostics": {}}}
+            }))
             .await?;
         server.notify("initialized", json!({})).await?;
         Ok(server)
     }
 
     async fn notify(&self, method: &str, params: Value) -> Result<()> {
-        send(
-            &self.stdin,
-            &json!({"jsonrpc": "2.0", "method": method, "params": params}),
-        )
-        .await
+        send(&self.stdin, &json!({"jsonrpc": "2.0", "method": method, "params": params})).await
     }
 
     async fn request(&self, method: &str, params: Value) -> Result<Value> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
-        self.waiting
-            .lock()
-            .map_err(|_| anyhow!("lock"))?
-            .insert(id, tx);
-        send(
-            &self.stdin,
-            &json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}),
-        )
-        .await?;
+        self.waiting.lock().map_err(|_| anyhow!("lock"))?.insert(id, tx);
+        send(&self.stdin, &json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})).await?;
         match tokio::time::timeout(Duration::from_secs(60), rx).await {
             Ok(Ok(r)) => r.map_err(|e| anyhow!(e)),
             Ok(Err(_)) => bail!("language server berhenti"),
@@ -291,12 +242,10 @@ impl Server {
             self.notify("textDocument/didChange", params).await?;
         } else {
             let doc = json!({"uri": u, "languageId": language, "version": 1, "text": text});
-            self.notify("textDocument/didOpen", json!({"textDocument": doc}))
-                .await?;
+            self.notify("textDocument/didOpen", json!({"textDocument": doc})).await?;
             opened.insert(u.clone(), 1);
         }
-        self.notify("textDocument/didSave", json!({"textDocument": {"uri": u}}))
-            .await?;
+        self.notify("textDocument/didSave", json!({"textDocument": {"uri": u}})).await?;
         Ok(u)
     }
 
@@ -315,24 +264,18 @@ impl Server {
                 break;
             }
         }
-        (seen != after)
-            .then(|| self.diags.lock().ok()?.get(k).map(|d| d.1.clone()))
-            .flatten()
+        (seen != after).then(|| self.diags.lock().ok()?.get(k).map(|d| d.1.clone())).flatten()
     }
 }
 
 impl Lsp {
     pub fn new(custom: BTreeMap<String, Vec<String>>) -> Self {
-        Self {
-            servers: Arc::default(),
-            custom: Arc::new(custom),
-        }
+        Self { servers: Arc::default(), custom: Arc::new(custom) }
     }
 
     pub async fn run(&self, root: &Path, path: &Path, args: &Value) -> Result<String> {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let (language, command) =
-            defaults(ext).ok_or_else(|| anyhow!("belum ada LSP untuk .{ext}"))?;
+        let (language, command) = defaults(ext).ok_or_else(|| anyhow!("belum ada LSP untuk .{ext}"))?;
         let command: Vec<String> = match self.custom.get(ext) {
             Some(c) if !c.is_empty() => c.clone(),
             _ => command.iter().map(|s| s.to_string()).collect(),
@@ -349,18 +292,12 @@ impl Lsp {
             }
         };
         let text = std::fs::read_to_string(path)?;
-        let before = server
-            .diags
-            .lock()
-            .map(|d| d.get(&key(&uri(path))).map_or(0, |x| x.0))
-            .unwrap_or(0);
+        let before = server.diags.lock().map(|d| d.get(&key(&uri(path))).map_or(0, |x| x.0)).unwrap_or(0);
         let u = server.sync(path, language, &text).await?;
         let action = args["action"].as_str().unwrap_or("diagnostics");
         if action == "diagnostics" {
             let Some(list) = server.wait_diags(&key(&u), before).await else {
-                return Ok(
-                    "belum ada diagnostik (server mungkin masih indexing, coba lagi)".into(),
-                );
+                return Ok("belum ada diagnostik (server mungkin masih indexing, coba lagi)".into());
             };
             if list.is_empty() {
                 return Ok("tidak ada diagnostik".into());
@@ -369,28 +306,17 @@ impl Lsp {
                 .iter()
                 .take(100)
                 .map(|d| {
-                    let level = ["", "error", "warning", "info", "hint"]
-                        [d["severity"].as_u64().unwrap_or(1).min(4) as usize];
+                    let level = ["", "error", "warning", "info", "hint"][d["severity"].as_u64().unwrap_or(1).min(4) as usize];
                     let line = d["range"]["start"]["line"].as_u64().unwrap_or(0) + 1;
                     format!("{line}: {level}: {}", d["message"].as_str().unwrap_or(""))
                 })
                 .collect::<Vec<_>>()
                 .join("\n"));
         }
-        let line = args["line"]
-            .as_u64()
-            .ok_or_else(|| anyhow!("'line' wajib"))?
-            .max(1) as usize;
-        let symbol = args["symbol"]
-            .as_str()
-            .ok_or_else(|| anyhow!("'symbol' wajib"))?;
-        let source = text
-            .lines()
-            .nth(line - 1)
-            .ok_or_else(|| anyhow!("baris di luar file"))?;
-        let byte = source
-            .find(symbol)
-            .ok_or_else(|| anyhow!("'{symbol}' tidak ada di baris {line}"))?;
+        let line = args["line"].as_u64().ok_or_else(|| anyhow!("'line' wajib"))?.max(1) as usize;
+        let symbol = args["symbol"].as_str().ok_or_else(|| anyhow!("'symbol' wajib"))?;
+        let source = text.lines().nth(line - 1).ok_or_else(|| anyhow!("baris di luar file"))?;
+        let byte = source.find(symbol).ok_or_else(|| anyhow!("'{symbol}' tidak ada di baris {line}"))?;
         let column = source[..byte].encode_utf16().count();
         let method = match action {
             "definition" => "textDocument/definition",
@@ -424,11 +350,7 @@ impl Lsp {
             .take(100)
             .filter_map(|l| {
                 let target = l["uri"].as_str().or_else(|| l["targetUri"].as_str())?;
-                let range = if l["range"].is_object() {
-                    &l["range"]
-                } else {
-                    &l["targetSelectionRange"]
-                };
+                let range = if l["range"].is_object() { &l["range"] } else { &l["targetSelectionRange"] };
                 let full = decode(target);
                 let shown = if key(target).starts_with(&base) {
                     full.get(base.len() + 1..).unwrap_or(&full).to_string()
@@ -438,11 +360,7 @@ impl Lsp {
                 Some(format!("{shown}:{}", range["start"]["line"].as_u64()? + 1))
             })
             .collect();
-        Ok(if hits.is_empty() {
-            "tidak ditemukan".into()
-        } else {
-            hits.join("\n")
-        })
+        Ok(if hits.is_empty() { "tidak ditemukan".into() } else { hits.join("\n") })
     }
 }
 

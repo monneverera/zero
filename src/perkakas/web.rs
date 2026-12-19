@@ -32,10 +32,7 @@ fn is_private(ip: IpAddr) -> bool {
             Some(v4) => is_private(IpAddr::V4(v4)),
             None => {
                 let first = a.segments()[0];
-                a.is_loopback()
-                    || a.is_unspecified()
-                    || (first & 0xfe00) == 0xfc00
-                    || (first & 0xffc0) == 0xfe80
+                a.is_loopback() || a.is_unspecified() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
             }
         },
     }
@@ -54,10 +51,7 @@ fn parse(url: &str) -> Result<Url> {
 
 /// web_fetch tidak boleh menyentuh jaringan lokal (termasuk lewat redirect).
 async fn require_public(url: &Url) -> Result<()> {
-    let host = url
-        .host_str()
-        .ok_or_else(|| anyhow!("URL tanpa host"))?
-        .trim_matches(|c| c == '[' || c == ']');
+    let host = url.host_str().ok_or_else(|| anyhow!("URL tanpa host"))?.trim_matches(|c| c == '[' || c == ']');
     let port = url.port_or_known_default().unwrap_or(80);
     let mut any = false;
     for addr in tokio::net::lookup_host((host, port)).await? {
@@ -115,24 +109,13 @@ pub async fn fetch(url: &str) -> Result<String> {
             url = parse(next.as_str())?;
             continue;
         }
-        let kind = resp
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_string();
-        let textual = ["text/", "json", "xml", "javascript"]
-            .iter()
-            .any(|t| kind.contains(t));
+        let kind = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        let textual = ["text/", "json", "xml", "javascript"].iter().any(|t| kind.contains(t));
         if !kind.is_empty() && !textual {
             bail!("bukan halaman teks: {kind}");
         }
         let text = body(resp).await?;
-        let text = if kind.contains("html") {
-            html_to_text(&text)
-        } else {
-            text
-        };
+        let text = if kind.contains("html") { html_to_text(&text) } else { text };
         return Ok(format!("{UNTRUSTED}\nHTTP {status} {url}\n\n{text}"));
     }
     bail!("terlalu banyak redirect")
@@ -144,35 +127,23 @@ pub async fn request(args: &Value) -> Result<String> {
     let method = Method::from_bytes(method.as_bytes())?;
     let mut req = client()?.request(method, url);
     for (name, value) in args["headers"].as_object().into_iter().flatten() {
-        req = req.header(
-            name.as_str(),
-            value
-                .as_str()
-                .ok_or_else(|| anyhow!("header harus string"))?,
-        );
+        req = req.header(name.as_str(), value.as_str().ok_or_else(|| anyhow!("header harus string"))?);
     }
     if let Some(b) = args["body"].as_str() {
         req = req.body(b.to_string());
     }
     let resp = req.send().await?;
     let status = resp.status();
-    Ok(format!(
-        "{UNTRUSTED}\nHTTP {status}\n\n{}",
-        body(resp).await?
-    ))
+    Ok(format!("{UNTRUSTED}\nHTTP {status}\n\n{}", body(resp).await?))
 }
 
 pub async fn search(config: Option<&SearchConfig>, query: &str) -> Result<String> {
-    let config =
-        config.ok_or_else(|| anyhow!("web_search belum diatur. Jalankan: zero setup-search"))?;
+    let config = config.ok_or_else(|| anyhow!("web_search belum diatur. Jalankan: zero setup-search"))?;
     if matches!(config.provider.as_str(), "9router" | "model") {
         return router_search(config, query).await;
     }
     let key = secrets::get("websearch");
-    let need_key = || {
-        key.clone()
-            .ok_or_else(|| anyhow!("API key pencarian belum ada (zero setup-search)"))
-    };
+    let need_key = || key.clone().ok_or_else(|| anyhow!("API key pencarian belum ada (zero setup-search)"));
     let client = client()?;
     let (req, pointer, snippet) = match config.provider.as_str() {
         "tavily" => (
@@ -192,16 +163,9 @@ pub async fn search(config: Option<&SearchConfig>, query: &str) -> Result<String
             "description",
         ),
         "searxng" => {
-            let base = config
-                .url
-                .as_deref()
-                .ok_or_else(|| anyhow!("url SearXNG belum diisi"))?;
+            let base = config.url.as_deref().ok_or_else(|| anyhow!("url SearXNG belum diisi"))?;
             let url = format!("{}/search", base.trim_end_matches('/'));
-            (
-                client.get(url).query(&[("q", query), ("format", "json")]),
-                "/results",
-                "content",
-            )
+            (client.get(url).query(&[("q", query), ("format", "json")]), "/results", "content")
         }
         other => bail!("provider pencarian tidak dikenal: {other}"),
     };
@@ -209,10 +173,7 @@ pub async fn search(config: Option<&SearchConfig>, query: &str) -> Result<String
     let status = resp.status();
     let text = body(resp).await?;
     if !status.is_success() {
-        bail!(
-            "pencarian gagal HTTP {status}: {}",
-            text.chars().take(300).collect::<String>()
-        );
+        bail!("pencarian gagal HTTP {status}: {}", text.chars().take(300).collect::<String>());
     }
     let v: Value = serde_json::from_str(&text)?;
     let hits: Vec<String> = v
@@ -227,43 +188,24 @@ pub async fn search(config: Option<&SearchConfig>, query: &str) -> Result<String
             format!("{}\n{}\n{about}", field("title"), field("url"))
         })
         .collect();
-    let list = if hits.is_empty() {
-        "tidak ada hasil".into()
-    } else {
-        hits.join("\n\n")
-    };
+    let list = if hits.is_empty() { "tidak ada hasil".into() } else { hits.join("\n\n") };
     Ok(format!("{UNTRUSTED}\n{list}"))
 }
 
 /// "9router": POST {url}/search. "model": web search bawaan model lewat Responses API.
 async fn router_search(config: &SearchConfig, query: &str) -> Result<String> {
-    let base = config
-        .url
-        .as_deref()
-        .ok_or_else(|| anyhow!("url belum diisi (zero setup-search)"))?;
-    let model = config
-        .model
-        .as_deref()
-        .ok_or_else(|| anyhow!("model belum diisi (zero setup-search)"))?;
+    let base = config.url.as_deref().ok_or_else(|| anyhow!("url belum diisi (zero setup-search)"))?;
+    let model = config.model.as_deref().ok_or_else(|| anyhow!("model belum diisi (zero setup-search)"))?;
     let base = base.trim_end_matches('/');
     let native = config.provider == "model";
     let (url, payload) = if native {
         let input = format!("Cari di web lalu jawab ringkas, sertakan URL sumber: {query}");
         let tools = json!([{"type": "web_search"}]);
-        (
-            format!("{base}/responses"),
-            json!({"model": model, "input": input, "tools": tools, "stream": false}),
-        )
+        (format!("{base}/responses"), json!({"model": model, "input": input, "tools": tools, "stream": false}))
     } else {
-        (
-            format!("{base}/search"),
-            json!({"model": model, "query": query, "max_results": 8}),
-        )
+        (format!("{base}/search"), json!({"model": model, "query": query, "max_results": 8}))
     };
-    let client = Client::builder()
-        .timeout(Duration::from_secs(120))
-        .redirect(Policy::none())
-        .build()?;
+    let client = Client::builder().timeout(Duration::from_secs(120)).redirect(Policy::none()).build()?;
     let mut req = client.post(url).json(&payload);
     // Disimpan terpisah supaya key Tavily/Brave tidak ikut terkirim ke router.
     if let Some(key) = secrets::get("websearch-router") {
@@ -273,24 +215,14 @@ async fn router_search(config: &SearchConfig, query: &str) -> Result<String> {
     let status = resp.status();
     let text = body(resp).await?;
     if !status.is_success() {
-        bail!(
-            "pencarian gagal HTTP {status}: {}",
-            text.chars().take(300).collect::<String>()
-        );
+        bail!("pencarian gagal HTTP {status}: {}", text.chars().take(300).collect::<String>());
     }
-    let out = if native {
-        read_responses(&text)?
-    } else {
-        read_search(&serde_json::from_str(&text)?)
-    };
+    let out = if native { read_responses(&text)? } else { read_search(&serde_json::from_str(&text)?) };
     Ok(format!("{UNTRUSTED}\n{out}"))
 }
 
 fn read_search(v: &Value) -> String {
-    let answer = v["answer"]
-        .as_str()
-        .or_else(|| v["answer"]["text"].as_str())
-        .unwrap_or("");
+    let answer = v["answer"].as_str().or_else(|| v["answer"]["text"].as_str()).unwrap_or("");
     let hits: Vec<String> = v["results"]
         .as_array()
         .into_iter()
@@ -302,14 +234,8 @@ fn read_search(v: &Value) -> String {
             format!("{}\n{}\n{about}", field("title"), field("url"))
         })
         .collect();
-    let out = format!("{answer}\n\n{}", hits.join("\n\n"))
-        .trim()
-        .to_string();
-    if out.is_empty() {
-        "tidak ada hasil".into()
-    } else {
-        out
-    }
+    let out = format!("{answer}\n\n{}", hits.join("\n\n")).trim().to_string();
+    if out.is_empty() { "tidak ada hasil".into() } else { out }
 }
 
 /// Balasan Responses API, berupa JSON biasa atau SSE (sebagian router selalu streaming).
@@ -376,17 +302,9 @@ mod tests {
 
     #[test]
     fn strips_html_and_blocks_private() {
-        let t = html_to_text(
-            "<style>x{}</style><h1>Judul</h1><p>a &amp; b</p><script>jahat()</script>",
-        );
+        let t = html_to_text("<style>x{}</style><h1>Judul</h1><p>a &amp; b</p><script>jahat()</script>");
         assert!(t.contains("Judul") && t.contains("a & b") && !t.contains("jahat"));
-        for ip in [
-            "127.0.0.1",
-            "192.168.1.1",
-            "169.254.169.254",
-            "::1",
-            "::ffff:10.0.0.1",
-        ] {
+        for ip in ["127.0.0.1", "192.168.1.1", "169.254.169.254", "::1", "::ffff:10.0.0.1"] {
             assert!(is_private(ip.parse().unwrap()), "{ip}");
         }
         assert!(!is_private("1.1.1.1".parse().unwrap()));

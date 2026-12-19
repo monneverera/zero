@@ -31,11 +31,7 @@ async fn pump(reader: impl AsyncRead + Unpin, log: Arc<Mutex<VecDeque<String>>>)
     let mut reader = BufReader::new(reader);
     let mut buf = Vec::new();
     while matches!(reader.read_until(b'\n', &mut buf).await, Ok(n) if n > 0) {
-        let line: String = String::from_utf8_lossy(&buf)
-            .trim_end()
-            .chars()
-            .take(500)
-            .collect();
+        let line: String = String::from_utf8_lossy(&buf).trim_end().chars().take(500).collect();
         buf.clear();
         if let Ok(mut l) = log.lock() {
             l.push_back(line);
@@ -105,17 +101,11 @@ impl Processes {
     }
 
     fn state(p: &Proc) -> String {
-        p.status
-            .lock()
-            .ok()
-            .and_then(|s| s.clone())
-            .unwrap_or_else(|| "berjalan".into())
+        p.status.lock().ok().and_then(|s| s.clone()).unwrap_or_else(|| "berjalan".into())
     }
 
     pub fn list(&self) -> String {
-        let Ok(list) = self.list.lock() else {
-            return String::new();
-        };
+        let Ok(list) = self.list.lock() else { return String::new() };
         if list.is_empty() {
             return "tidak ada proses".into();
         }
@@ -128,11 +118,7 @@ impl Processes {
     pub fn log(&self, id: u32, lines: usize) -> Result<String> {
         let p = self.get(id)?;
         let log = p.log.lock().map_err(|_| anyhow!("lock"))?;
-        let tail: Vec<&str> = log
-            .iter()
-            .skip(log.len().saturating_sub(lines))
-            .map(String::as_str)
-            .collect();
+        let tail: Vec<&str> = log.iter().skip(log.len().saturating_sub(lines)).map(String::as_str).collect();
         Ok(format!("#{id} [{}]\n{}", Self::state(&p), tail.join("\n")))
     }
 
@@ -149,11 +135,7 @@ impl Processes {
     }
 
     pub async fn stop_all(&self) {
-        let ids: Vec<u32> = self
-            .list
-            .lock()
-            .map(|l| l.keys().copied().collect())
-            .unwrap_or_default();
+        let ids: Vec<u32> = self.list.lock().map(|l| l.keys().copied().collect()).unwrap_or_default();
         for id in ids {
             let _ = self.stop(id).await;
         }

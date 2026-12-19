@@ -1,10 +1,6 @@
 //! IoT: daftar perangkat (MQTT, HTTP, serial), firmware, aturan otomatis, dan status offline.
 //! Model hanya bisa menjalankan aksi yang didaftarkan user di devices.toml.
-use crate::{
-    lsp::find_program,
-    secrets,
-    tools::{scrub_env, Tools},
-};
+use crate::{lsp::find_program, secrets, tools::{scrub_env, Tools}};
 use anyhow::{anyhow, bail, Context, Result};
 use rumqttc::{AsyncClient, Event, Incoming, MqttOptions, QoS};
 use serde::Deserialize;
@@ -164,10 +160,7 @@ pub fn load(home: &Path) -> Result<Registry> {
 
 impl Registry {
     fn device(&self, name: &str) -> Result<&Device> {
-        self.device
-            .iter()
-            .find(|d| d.name == name)
-            .ok_or_else(|| anyhow!("perangkat '{name}' tidak terdaftar"))
+        self.device.iter().find(|d| d.name == name).ok_or_else(|| anyhow!("perangkat '{name}' tidak terdaftar"))
     }
 
     pub fn summary(&self) -> String {
@@ -182,21 +175,11 @@ impl Registry {
                     .actions
                     .iter()
                     .map(|(n, a)| {
-                        let value = if template(a).contains("{value}") {
-                            "(value)"
-                        } else {
-                            ""
-                        };
+                        let value = if template(a).contains("{value}") { "(value)" } else { "" };
                         format!("{n}{value}{}", if a.confirm { "!" } else { "" })
                     })
                     .collect();
-                format!(
-                    "{} [{:?}] {} | aksi: {}",
-                    d.name,
-                    d.transport,
-                    d.description,
-                    actions.join(", ")
-                )
+                format!("{} [{:?}] {} | aksi: {}", d.name, d.transport, d.description, actions.join(", "))
             })
             .collect();
         lines.join("\n")
@@ -219,10 +202,7 @@ pub fn risky(home: &Path, name: &str, args: &Value) -> bool {
 }
 
 pub fn handles(name: &str) -> bool {
-    matches!(
-        name,
-        "iot_list" | "iot_read" | "iot_action" | "iot_serial" | "firmware"
-    )
+    matches!(name, "iot_list" | "iot_read" | "iot_action" | "iot_serial" | "firmware")
 }
 
 fn tool(name: &str, description: &str, props: Value, required: &[&str]) -> Value {
@@ -234,36 +214,14 @@ pub fn schemas() -> Vec<Value> {
     let s = json!({"type": "string"});
     let n = json!({"type": "integer"});
     vec![
-        tool(
-            "iot_list",
-            "Daftar perangkat IoT dan aksinya.",
-            json!({}),
-            &[],
-        ),
-        tool(
-            "iot_read",
-            "Baca status satu perangkat.",
-            json!({"device": s}),
-            &["device"],
-        ),
-        tool(
-            "iot_action",
-            "Jalankan aksi terdaftar pada perangkat.",
-            json!({"device": s, "action": s, "value": s}),
-            &["device", "action"],
-        ),
-        tool(
-            "iot_serial",
-            "Serial port. action: ports, read (port, baud, seconds), write (port, baud, text).",
-            json!({"action": s, "port": s, "baud": n, "seconds": n, "text": s}),
-            &["action"],
-        ),
-        tool(
-            "firmware",
-            "Compile atau upload firmware (PlatformIO atau arduino-cli). action: compile, upload.",
-            json!({"action": s, "path": s, "board": s, "port": s}),
-            &["action"],
-        ),
+        tool("iot_list", "Daftar perangkat IoT dan aksinya.", json!({}), &[]),
+        tool("iot_read", "Baca status satu perangkat.", json!({"device": s}), &["device"]),
+        tool("iot_action", "Jalankan aksi terdaftar pada perangkat.",
+            json!({"device": s, "action": s, "value": s}), &["device", "action"]),
+        tool("iot_serial", "Serial port. action: ports, read (port, baud, seconds), write (port, baud, text).",
+            json!({"action": s, "port": s, "baud": n, "seconds": n, "text": s}), &["action"]),
+        tool("firmware", "Compile atau upload firmware (PlatformIO atau arduino-cli). action: compile, upload.",
+            json!({"action": s, "path": s, "board": s, "port": s}), &["action"]),
     ]
 }
 
@@ -276,17 +234,11 @@ fn duration(s: &str) -> Option<Duration> {
             None => (s.strip_suffix('h')?, 3600),
         },
     };
-    Some(Duration::from_secs(
-        n.parse::<u64>().ok()?.checked_mul(unit)?,
-    ))
+    Some(Duration::from_secs(n.parse::<u64>().ok()?.checked_mul(unit)?))
 }
 
 fn template(a: &Action) -> &str {
-    a.payload
-        .as_deref()
-        .or(a.path.as_deref())
-        .or(a.send.as_deref())
-        .unwrap_or("")
+    a.payload.as_deref().or(a.path.as_deref()).or(a.send.as_deref()).unwrap_or("")
 }
 
 /// Isi {value}. Nilai dibatasi supaya tidak bisa menyisipkan perintah atau query lain.
@@ -296,12 +248,7 @@ fn fill(a: &Action, value: Option<&str>) -> Result<String> {
         return Ok(text.to_string());
     }
     let v = value.ok_or_else(|| anyhow!("aksi ini butuh 'value'"))?;
-    if v.is_empty()
-        || v.len() > 64
-        || !v
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
-    {
+    if v.is_empty() || v.len() > 64 || !v.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
         bail!("value hanya huruf, angka, titik, - dan _ (maks 64)");
     }
     if a.min.is_some() || a.max.is_some() {
@@ -315,11 +262,7 @@ fn fill(a: &Action, value: Option<&str>) -> Result<String> {
 
 fn mqtt_options(broker: &Broker) -> MqttOptions {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let id = format!(
-        "zero-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    );
+    let id = format!("zero-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
     let mut opts = MqttOptions::new(id, broker.host.clone(), broker.port);
     opts.set_keep_alive(Duration::from_secs(15));
     if let Some(user) = &broker.username {
@@ -330,9 +273,7 @@ fn mqtt_options(broker: &Broker) -> MqttOptions {
 
 async fn publish(broker: &Broker, topic: &str, payload: &str) -> Result<()> {
     let (client, mut events) = AsyncClient::new(mqtt_options(broker), 8);
-    client
-        .publish(topic, QoS::AtLeastOnce, false, payload.as_bytes().to_vec())
-        .await?;
+    client.publish(topic, QoS::AtLeastOnce, false, payload.as_bytes().to_vec()).await?;
     let wait = async {
         loop {
             if let Event::Incoming(Incoming::PubAck(_)) = events.poll().await? {
@@ -340,9 +281,7 @@ async fn publish(broker: &Broker, topic: &str, payload: &str) -> Result<()> {
             }
         }
     };
-    tokio::time::timeout(Duration::from_secs(8), wait)
-        .await
-        .context("broker MQTT tidak menjawab")??;
+    tokio::time::timeout(Duration::from_secs(8), wait).await.context("broker MQTT tidak menjawab")??;
     let _ = client.disconnect().await;
     Ok(())
 }
@@ -353,11 +292,7 @@ async fn mqtt_read(broker: &Broker, topic: &str) -> Result<String> {
     let wait = async {
         loop {
             if let Event::Incoming(Incoming::Publish(p)) = events.poll().await? {
-                let age = if p.retain {
-                    " (nilai tersimpan, bisa sudah lama)"
-                } else {
-                    ""
-                };
+                let age = if p.retain { " (nilai tersimpan, bisa sudah lama)" } else { "" };
                 return anyhow::Ok(format!("{}{age}", String::from_utf8_lossy(&p.payload)));
             }
         }
@@ -368,10 +303,7 @@ async fn mqtt_read(broker: &Broker, topic: &str) -> Result<String> {
 }
 
 async fn http(device: &Device, method: &str, path: &str) -> Result<String> {
-    let base = device
-        .base_url
-        .as_deref()
-        .ok_or_else(|| anyhow!("base_url kosong"))?;
+    let base = device.base_url.as_deref().ok_or_else(|| anyhow!("base_url kosong"))?;
     if !path.starts_with('/') {
         bail!("path harus diawali '/'");
     }
@@ -379,14 +311,8 @@ async fn http(device: &Device, method: &str, path: &str) -> Result<String> {
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
-    let method: reqwest::Method = method
-        .to_uppercase()
-        .parse()
-        .context("method tidak valid")?;
-    let mut resp = client
-        .request(method, format!("{}{path}", base.trim_end_matches('/')))
-        .send()
-        .await?;
+    let method: reqwest::Method = method.to_uppercase().parse().context("method tidak valid")?;
+    let mut resp = client.request(method, format!("{}{path}", base.trim_end_matches('/'))).send().await?;
     let status = resp.status();
     let mut body = Vec::new();
     while let Some(chunk) = resp.chunk().await? {
@@ -429,25 +355,14 @@ async fn serial(port: String, baud: u32, send: Option<String>, seconds: u64) -> 
 
 async fn act(reg: &Registry, device: &str, action: &str, value: Option<&str>) -> Result<String> {
     let d = reg.device(device)?;
-    let a = d
-        .actions
-        .get(action)
-        .ok_or_else(|| anyhow!("aksi '{action}' tidak ada di {device}"))?;
+    let a = d.actions.get(action).ok_or_else(|| anyhow!("aksi '{action}' tidak ada di {device}"))?;
     let text = fill(a, value)?;
     match d.transport {
         Kind::Mqtt => {
-            let broker = reg
-                .mqtt
-                .as_ref()
-                .ok_or_else(|| anyhow!("[mqtt] belum diisi"))?;
-            let topic = a
-                .topic
-                .as_deref()
-                .ok_or_else(|| anyhow!("aksi tanpa topic"))?;
+            let broker = reg.mqtt.as_ref().ok_or_else(|| anyhow!("[mqtt] belum diisi"))?;
+            let topic = a.topic.as_deref().ok_or_else(|| anyhow!("aksi tanpa topic"))?;
             publish(broker, topic, &text).await?;
-            Ok(format!(
-                "terkirim ke {topic}: {text} (diterima broker, belum tentu dijalankan perangkat)"
-            ))
+            Ok(format!("terkirim ke {topic}: {text} (diterima broker, belum tentu dijalankan perangkat)"))
         }
         Kind::Http => http(d, a.method.as_deref().unwrap_or("GET"), &text).await,
         Kind::Serial => {
@@ -461,37 +376,11 @@ async fn read_state(reg: &Registry, device: &str) -> Result<String> {
     let d = reg.device(device)?;
     match d.transport {
         Kind::Mqtt => {
-            let broker = reg
-                .mqtt
-                .as_ref()
-                .ok_or_else(|| anyhow!("[mqtt] belum diisi"))?;
-            mqtt_read(
-                broker,
-                d.state_topic
-                    .as_deref()
-                    .ok_or_else(|| anyhow!("tanpa state_topic"))?,
-            )
-            .await
+            let broker = reg.mqtt.as_ref().ok_or_else(|| anyhow!("[mqtt] belum diisi"))?;
+            mqtt_read(broker, d.state_topic.as_deref().ok_or_else(|| anyhow!("tanpa state_topic"))?).await
         }
-        Kind::Http => {
-            http(
-                d,
-                "GET",
-                d.state_path
-                    .as_deref()
-                    .ok_or_else(|| anyhow!("tanpa state_path"))?,
-            )
-            .await
-        }
-        Kind::Serial => {
-            serial(
-                d.port.clone().ok_or_else(|| anyhow!("port kosong"))?,
-                d.baud.unwrap_or(115_200),
-                None,
-                3,
-            )
-            .await
-        }
+        Kind::Http => http(d, "GET", d.state_path.as_deref().ok_or_else(|| anyhow!("tanpa state_path"))?).await,
+        Kind::Serial => serial(d.port.clone().ok_or_else(|| anyhow!("port kosong"))?, d.baud.unwrap_or(115_200), None, 3).await,
     }
 }
 
@@ -506,19 +395,10 @@ fn plain<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>> {
 async fn run_program(dir: &Path, program: &str, args: &[&str]) -> Result<String> {
     let exe = find_program(program).ok_or_else(|| anyhow!("'{program}' tidak ada di PATH"))?;
     let mut cmd = Command::new(exe);
-    cmd.args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .kill_on_drop(true);
+    cmd.args(args).current_dir(dir).stdin(Stdio::null()).kill_on_drop(true);
     scrub_env(&mut cmd);
-    let out = tokio::time::timeout(Duration::from_secs(600), cmd.output())
-        .await
-        .context("lewat 10 menit")??;
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let out = tokio::time::timeout(Duration::from_secs(600), cmd.output()).await.context("lewat 10 menit")??;
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let skip = text.chars().count().saturating_sub(6000);
     let tail: String = text.chars().skip(skip).collect();
     if !out.status.success() {
@@ -528,12 +408,7 @@ async fn run_program(dir: &Path, program: &str, args: &[&str]) -> Result<String>
 }
 
 async fn firmware(tools: &Tools, args: &Value) -> Result<String> {
-    let dir = tools.resolve(
-        args["path"]
-            .as_str()
-            .filter(|p| !p.is_empty())
-            .unwrap_or("."),
-    )?;
+    let dir = tools.resolve(args["path"].as_str().filter(|p| !p.is_empty()).unwrap_or("."))?;
     let upload = match args["action"].as_str() {
         Some("compile") => false,
         Some("upload") => true,
@@ -551,64 +426,31 @@ async fn firmware(tools: &Tools, args: &Value) -> Result<String> {
         }
         return run_program(&dir, "pio", &a).await;
     }
-    let fqbn =
-        board.ok_or_else(|| anyhow!("sketch Arduino butuh 'board', misal esp32:esp32:esp32"))?;
+    let fqbn = board.ok_or_else(|| anyhow!("sketch Arduino butuh 'board', misal esp32:esp32:esp32"))?;
     let out = run_program(&dir, "arduino-cli", &["compile", "--fqbn", fqbn, "."]).await?;
     if !upload {
         return Ok(out);
     }
     let port = port.ok_or_else(|| anyhow!("upload butuh 'port'"))?;
-    run_program(
-        &dir,
-        "arduino-cli",
-        &["upload", "-p", port, "--fqbn", fqbn, "."],
-    )
-    .await
+    run_program(&dir, "arduino-cli", &["upload", "-p", port, "--fqbn", fqbn, "."]).await
 }
 
 pub async fn run(home: &Path, tools: &Tools, name: &str, args: &Value) -> Result<String> {
-    let arg = |k: &str| {
-        args[k]
-            .as_str()
-            .ok_or_else(|| anyhow!("argumen '{k}' wajib"))
-    };
+    let arg = |k: &str| args[k].as_str().ok_or_else(|| anyhow!("argumen '{k}' wajib"));
     let out = match name {
         "iot_list" => return Ok(load(home)?.summary()),
         "iot_read" => read_state(&load(home)?, arg("device")?).await?,
-        "iot_action" => {
-            act(
-                &load(home)?,
-                arg("device")?,
-                arg("action")?,
-                args["value"].as_str(),
-            )
-            .await?
-        }
+        "iot_action" => act(&load(home)?, arg("device")?, arg("action")?, args["value"].as_str()).await?,
         "iot_serial" => {
             let baud = args["baud"].as_u64().unwrap_or(115_200).min(3_000_000) as u32;
             let seconds = args["seconds"].as_u64().unwrap_or(3).clamp(1, 30);
             match arg("action")? {
                 "ports" => {
-                    let ports: Vec<String> = serialport::available_ports()?
-                        .into_iter()
-                        .map(|p| p.port_name)
-                        .collect();
-                    return Ok(if ports.is_empty() {
-                        "tidak ada serial port".into()
-                    } else {
-                        ports.join("\n")
-                    });
+                    let ports: Vec<String> = serialport::available_ports()?.into_iter().map(|p| p.port_name).collect();
+                    return Ok(if ports.is_empty() { "tidak ada serial port".into() } else { ports.join("\n") });
                 }
                 "read" => serial(arg("port")?.into(), baud, None, seconds).await?,
-                "write" => {
-                    serial(
-                        arg("port")?.into(),
-                        baud,
-                        Some(arg("text")?.into()),
-                        seconds,
-                    )
-                    .await?
-                }
+                "write" => serial(arg("port")?.into(), baud, Some(arg("text")?.into()), seconds).await?,
                 _ => bail!("action: ports, read, write"),
             }
         }
@@ -658,22 +500,10 @@ impl Watch {
     fn triggered<'a>(&mut self, reg: &'a Registry, device: &str, payload: &str) -> Vec<&'a Rule> {
         let mut out = Vec::new();
         for rule in reg.rule.iter().filter(|r| r.when_device == device) {
-            let Some(now) = matches(rule, payload) else {
-                continue;
-            };
+            let Some(now) = matches(rule, payload) else { continue };
             let before = self.active.insert(rule.name.clone(), now).unwrap_or(false);
-            let wait = rule
-                .cooldown
-                .as_deref()
-                .and_then(duration)
-                .unwrap_or(Duration::from_secs(60));
-            if now
-                && !before
-                && self
-                    .fired
-                    .get(&rule.name)
-                    .map_or(true, |t| t.elapsed() >= wait)
-            {
+            let wait = rule.cooldown.as_deref().and_then(duration).unwrap_or(Duration::from_secs(60));
+            if now && !before && self.fired.get(&rule.name).map_or(true, |t| t.elapsed() >= wait) {
                 self.fired.insert(rule.name.clone(), Instant::now());
                 out.push(rule);
             }
@@ -681,13 +511,7 @@ impl Watch {
         out
     }
 
-    async fn update(
-        &mut self,
-        reg: &Registry,
-        device: &str,
-        payload: &str,
-        alerts: &UnboundedSender<String>,
-    ) {
+    async fn update(&mut self, reg: &Registry, device: &str, payload: &str, alerts: &UnboundedSender<String>) {
         self.seen.insert(device.to_string(), Instant::now());
         if self.offline.insert(device.to_string(), false) == Some(true) {
             let _ = alerts.send(format!("{device} online lagi"));
@@ -696,15 +520,9 @@ impl Watch {
             if let Some(text) = &rule.notify {
                 let _ = alerts.send(text.clone());
             }
-            let (Some(target), Some(action)) = (&rule.then_device, &rule.then_action) else {
-                continue;
-            };
+            let (Some(target), Some(action)) = (&rule.then_device, &rule.then_action) else { continue };
             // Aksi ber-confirm tidak pernah jalan tanpa orang.
-            let confirm = reg
-                .device(target)
-                .ok()
-                .and_then(|d| d.actions.get(action))
-                .is_some_and(|a| a.confirm);
+            let confirm = reg.device(target).ok().and_then(|d| d.actions.get(action)).is_some_and(|a| a.confirm);
             let result = if confirm {
                 Err(anyhow!("aksi ini butuh konfirmasi"))
             } else {
@@ -716,16 +534,9 @@ impl Watch {
         }
     }
 
-    fn check_offline(
-        &mut self,
-        reg: &Registry,
-        started: Instant,
-        alerts: &UnboundedSender<String>,
-    ) {
+    fn check_offline(&mut self, reg: &Registry, started: Instant, alerts: &UnboundedSender<String>) {
         for d in &reg.device {
-            let Some(limit) = d.offline_after.as_deref().and_then(duration) else {
-                continue;
-            };
+            let Some(limit) = d.offline_after.as_deref().and_then(duration) else { continue };
             let last = self.seen.get(&d.name).copied().unwrap_or(started);
             if last.elapsed() > limit && self.offline.insert(d.name.clone(), true) != Some(true) {
                 let _ = alerts.send(format!("{} offline (tidak ada kabar)", d.name));

@@ -56,17 +56,11 @@ pub fn root(home: &Path) -> PathBuf {
 }
 
 pub fn valid_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 40
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 fn valid_param(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 40
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 fn read_spec(dir: &Path) -> Result<Spec> {
@@ -79,10 +73,7 @@ fn read_spec(dir: &Path) -> Result<Spec> {
         if !valid_param(k) {
             bail!("nama parameter tidak valid: {k}");
         }
-        if !matches!(
-            p.r#type.as_str(),
-            "" | "string" | "number" | "integer" | "boolean"
-        ) {
+        if !matches!(p.r#type.as_str(), "" | "string" | "number" | "integer" | "boolean") {
             bail!("tipe parameter {k} tidak dikenal: {}", p.r#type);
         }
     }
@@ -92,20 +83,11 @@ fn read_spec(dir: &Path) -> Result<Spec> {
 /// (tool yang valid, pesan untuk yang rusak).
 pub fn load(home: &Path) -> (Vec<Custom>, Vec<String>) {
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
-    let mut dirs: Vec<PathBuf> = fs::read_dir(root(home))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir())
-        .collect();
+    let mut dirs: Vec<PathBuf> =
+        fs::read_dir(root(home)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     dirs.sort();
     for dir in dirs {
-        let name = dir
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
+        let name = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
         if !valid_name(&name) {
             bad.push(format!("{name}: nama folder tidak valid"));
             continue;
@@ -142,31 +124,20 @@ pub fn schemas(home: &Path) -> Vec<Value> {
         let mut props = serde_json::Map::new();
         let mut required = Vec::new();
         for (k, p) in &c.spec.params {
-            let ty = if p.r#type.is_empty() {
-                "string"
-            } else {
-                p.r#type.as_str()
-            };
+            let ty = if p.r#type.is_empty() { "string" } else { p.r#type.as_str() };
             props.insert(k.clone(), json!({"type": ty, "description": p.description}));
             if p.required {
                 required.push(k.as_str());
             }
         }
         let desc = format!("{} (tool buatan user)", c.spec.description);
-        all.push(tool(
-            &format!("{PREFIX}{}", c.name),
-            &desc,
-            Value::Object(props),
-            &required,
-        ));
+        all.push(tool(&format!("{PREFIX}{}", c.name), &desc, Value::Object(props), &required));
     }
     all
 }
 
 fn arg<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
-    args[key]
-        .as_str()
-        .ok_or_else(|| anyhow!("argumen '{key}' wajib berupa string"))
+    args[key].as_str().ok_or_else(|| anyhow!("argumen '{key}' wajib berupa string"))
 }
 
 fn python() -> &'static str {
@@ -183,17 +154,7 @@ fn runner(language: &str) -> Result<(&'static str, Vec<String>)> {
     Ok(match language {
         "python" => ("run.py", v(&[python(), "{dir}/run.py"])),
         "node" => ("run.js", v(&["node", "{dir}/run.js"])),
-        "powershell" => (
-            "run.ps1",
-            v(&[
-                "powershell",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                "{dir}/run.ps1",
-            ]),
-        ),
+        "powershell" => ("run.ps1", v(&["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{dir}/run.ps1"])),
         "sh" => ("run.sh", v(&["sh", "{dir}/run.sh"])),
         other => bail!("language '{other}' tidak didukung: python, node, powershell, sh"),
     })
@@ -215,14 +176,7 @@ fn create(home: &Path, args: &Value) -> Result<String> {
             bail!("nama parameter tidak valid: {k}");
         }
         let description = v.as_str().unwrap_or("").to_string();
-        params.insert(
-            k.clone(),
-            Param {
-                r#type: "string".into(),
-                description,
-                required: true,
-            },
-        );
+        params.insert(k.clone(), Param { r#type: "string".into(), description, required: true });
     }
     let spec = Spec {
         description: arg(args, "description")?.chars().take(300).collect(),
@@ -237,10 +191,7 @@ fn create(home: &Path, args: &Value) -> Result<String> {
     fs::create_dir_all(&dir)?;
     fs::write(dir.join(file), code)?;
     fs::write(dir.join("tool.toml"), toml::to_string_pretty(&spec)?)?;
-    Ok(format!(
-        "tool x_{name} dibuat di {} dan langsung aktif",
-        dir.display()
-    ))
+    Ok(format!("tool x_{name} dibuat di {} dan langsung aktif", dir.display()))
 }
 
 fn list(home: &Path) -> String {
@@ -249,12 +200,7 @@ fn list(home: &Path) -> String {
         .iter()
         .map(|c| {
             let params: Vec<&str> = c.spec.params.keys().map(String::as_str).collect();
-            format!(
-                "x_{}  {}  ({})",
-                c.name,
-                c.spec.description,
-                params.join(", ")
-            )
+            format!("x_{}  {}  ({})", c.name, c.spec.description, params.join(", "))
         })
         .collect();
     lines.extend(bad.into_iter().map(|b| format!("RUSAK {b}")));
@@ -277,7 +223,7 @@ pub fn remove(home: &Path, name: &str) -> Result<String> {
     Ok(format!("tool {name} dihapus"))
 }
 
-fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
@@ -298,10 +244,7 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
 
 /// Pasang tool dari folder lokal atau repo git (toolhub). Folder harus berisi tool.toml.
 pub async fn install(home: &Path, source: &str) -> Result<String> {
-    let is_git = source.starts_with("http://")
-        || source.starts_with("https://")
-        || source.starts_with("git@")
-        || source.ends_with(".git");
+    let is_git = source.starts_with("http://") || source.starts_with("https://") || source.starts_with("git@") || source.ends_with(".git");
     let (dir, tmp) = if is_git {
         let tmp = std::env::temp_dir().join(format!("zero-tool-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
@@ -312,10 +255,7 @@ pub async fn install(home: &Path, source: &str) -> Result<String> {
             .await
             .context("git tidak bisa dijalankan")?;
         if !out.status.success() {
-            bail!(
-                "git clone gagal: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            );
+            bail!("git clone gagal: {}", String::from_utf8_lossy(&out.stderr).trim());
         }
         (tmp.clone(), Some(tmp))
     } else {
@@ -327,18 +267,8 @@ pub async fn install(home: &Path, source: &str) -> Result<String> {
         }
         read_spec(&dir)?;
         let raw = match &tmp {
-            Some(_) => source
-                .trim_end_matches(".git")
-                .trim_end_matches('/')
-                .rsplit(['/', ':'])
-                .next()
-                .unwrap_or("")
-                .to_string(),
-            None => dir
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
+            Some(_) => source.trim_end_matches(".git").trim_end_matches('/').rsplit(['/', ':']).next().unwrap_or("").to_string(),
+            None => dir.file_name().unwrap_or_default().to_string_lossy().into_owned(),
         };
         let name = raw.trim_start_matches("zero-tool-").to_string();
         if !valid_name(&name) {
@@ -378,22 +308,11 @@ pub async fn run(home: &Path, workdir: &Path, name: &str, args: &Value) -> Resul
         "tool_remove" => return remove(home, arg(args, "name")?),
         _ => {}
     }
-    let short = name
-        .strip_prefix(PREFIX)
-        .ok_or_else(|| anyhow!("bukan tool buatan: {name}"))?;
-    let c = load(home)
-        .0
-        .into_iter()
-        .find(|c| c.name == short)
-        .ok_or_else(|| anyhow!("tool {name} tidak ada"))?;
+    let short = name.strip_prefix(PREFIX).ok_or_else(|| anyhow!("bukan tool buatan: {name}"))?;
+    let c = load(home).0.into_iter().find(|c| c.name == short).ok_or_else(|| anyhow!("tool {name} tidak ada"))?;
     check_args(&c.spec, args)?;
     let dir = c.dir.display().to_string();
-    let parts: Vec<String> = c
-        .spec
-        .command
-        .iter()
-        .map(|p| p.replace("{dir}", &dir))
-        .collect();
+    let parts: Vec<String> = c.spec.command.iter().map(|p| p.replace("{dir}", &dir)).collect();
     let mut child = Command::new(&parts[0])
         .args(&parts[1..])
         .current_dir(workdir)
@@ -408,31 +327,17 @@ pub async fn run(home: &Path, workdir: &Path, name: &str, args: &Value) -> Resul
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(args.to_string().as_bytes()).await;
     }
-    let secs = if c.spec.timeout_secs == 0 {
-        60
-    } else {
-        c.spec.timeout_secs.min(600)
-    };
-    let out = match tokio::time::timeout(Duration::from_secs(secs), child.wait_with_output()).await
-    {
+    let secs = if c.spec.timeout_secs == 0 { 60 } else { c.spec.timeout_secs.min(600) };
+    let out = match tokio::time::timeout(Duration::from_secs(secs), child.wait_with_output()).await {
         Ok(r) => r?,
         Err(_) => bail!("melewati batas {secs} detik"),
     };
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
-        bail!(
-            "exit {}\n{}{}",
-            out.status.code().unwrap_or(-1),
-            stdout,
-            stderr
-        );
+        bail!("exit {}\n{}{}", out.status.code().unwrap_or(-1), stdout, stderr);
     }
-    Ok(if stderr.trim().is_empty() {
-        stdout.into_owned()
-    } else {
-        format!("{stdout}\n[stderr]\n{stderr}")
-    })
+    Ok(if stderr.trim().is_empty() { stdout.into_owned() } else { format!("{stdout}\n[stderr]\n{stderr}") })
 }
 
 #[cfg(test)]
@@ -448,30 +353,20 @@ mod tests {
     #[tokio::test]
     async fn create_hot_reload_run_remove() {
         let h = home("hot");
-        assert!(schemas(&h)
-            .iter()
-            .all(|t| !t["function"]["name"].as_str().unwrap().starts_with(PREFIX)));
+        assert!(schemas(&h).iter().all(|t| !t["function"]["name"].as_str().unwrap().starts_with(PREFIX)));
         let args = json!({"name": "halo", "description": "sapa", "language": "sh",
             "code": "cat >/dev/null; echo halo", "params": {"nama": "nama orang"}});
         create(&h, &args).unwrap();
         // Langsung muncul tanpa restart.
-        let names: Vec<String> = schemas(&h)
-            .iter()
-            .map(|t| t["function"]["name"].as_str().unwrap().to_string())
-            .collect();
+        let names: Vec<String> =
+            schemas(&h).iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect();
         assert!(names.contains(&"x_halo".to_string()));
         if cfg!(unix) {
             let out = run(&h, &h, "x_halo", &json!({"nama": "a"})).await.unwrap();
             assert_eq!(out.trim(), "halo");
-            assert!(
-                run(&h, &h, "x_halo", &json!({})).await.is_err(),
-                "parameter wajib dicek"
-            );
+            assert!(run(&h, &h, "x_halo", &json!({})).await.is_err(), "parameter wajib dicek");
         }
-        assert!(
-            create(&h, &args).is_err(),
-            "tanpa overwrite tidak boleh menimpa"
-        );
+        assert!(create(&h, &args).is_err(), "tanpa overwrite tidak boleh menimpa");
         remove(&h, "halo").unwrap();
         assert!(load(&h).0.is_empty());
         let _ = fs::remove_dir_all(&h);
@@ -489,15 +384,9 @@ mod tests {
     #[tokio::test]
     async fn install_from_folder() {
         let h = home("inst");
-        let src = std::env::temp_dir()
-            .join(format!("zero-src-{}", std::process::id()))
-            .join("alat");
+        let src = std::env::temp_dir().join(format!("zero-src-{}", std::process::id())).join("alat");
         fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("tool.toml"),
-            "description = \"x\"\ncommand = [\"sh\", \"{dir}/run.sh\"]\n",
-        )
-        .unwrap();
+        fs::write(src.join("tool.toml"), "description = \"x\"\ncommand = [\"sh\", \"{dir}/run.sh\"]\n").unwrap();
         fs::write(src.join("run.sh"), "echo ok").unwrap();
         install(&h, src.to_str().unwrap()).await.unwrap();
         assert_eq!(load(&h).0.len(), 1);

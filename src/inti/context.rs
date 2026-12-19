@@ -3,10 +3,7 @@ use crate::llm::Message;
 
 fn size(m: &Message) -> usize {
     m.content.as_ref().map_or(0, String::len)
-        + m.tool_calls
-            .iter()
-            .map(|c| c.function.arguments.len() + 40)
-            .sum::<usize>()
+        + m.tool_calls.iter().map(|c| c.function.arguments.len() + 40).sum::<usize>()
         + m.images.len() * 4000
         + 16
 }
@@ -39,17 +36,9 @@ pub fn transcript(messages: &[Message], max_chars: usize) -> String {
     let mut out = String::new();
     for m in messages {
         let limit = if m.role == "tool" { 1000 } else { 4000 };
-        out.push_str(&format!(
-            "{}: {}\n",
-            m.role,
-            head(m.content.as_deref().unwrap_or(""), limit)
-        ));
+        out.push_str(&format!("{}: {}\n", m.role, head(m.content.as_deref().unwrap_or(""), limit)));
         for c in &m.tool_calls {
-            out.push_str(&format!(
-                "  -> {} {}\n",
-                c.function.name,
-                head(&c.function.arguments, 300)
-            ));
+            out.push_str(&format!("  -> {} {}\n", c.function.name, head(&c.function.arguments, 300)));
         }
     }
     let skip = out.chars().count().saturating_sub(max_chars);
@@ -62,19 +51,10 @@ mod tests {
 
     #[test]
     fn never_cuts_before_tool_result() {
-        let m: Vec<Message> = [
-            "user",
-            "assistant",
-            "user",
-            "assistant",
-            "tool",
-            "tool",
-            "assistant",
-            "user",
-        ]
-        .iter()
-        .map(|r| Message::new(r, "x"))
-        .collect();
+        let m: Vec<Message> = ["user", "assistant", "user", "assistant", "tool", "tool", "assistant", "user"]
+            .iter()
+            .map(|r| Message::new(r, "x"))
+            .collect();
         assert_eq!(cut_point(&m, 0), Some(3));
     }
 }

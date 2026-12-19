@@ -44,10 +44,7 @@ pub fn safe_edit(tool: &str, path: &str) -> bool {
     matches!(tool, "write_file" | "edit_file")
         && !path.split(['/', '\\']).any(|part| {
             let part = part.trim_end_matches(['.', ' ']).to_lowercase();
-            part == ".git"
-                || part == ".zero"
-                || part.starts_with("git~")
-                || part.starts_with("zero~")
+            part == ".git" || part == ".zero" || part.starts_with("git~") || part.starts_with("zero~")
         })
 }
 

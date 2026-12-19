@@ -53,10 +53,7 @@ impl Message {
         }
     }
     pub fn tool(id: &str, content: impl Into<String>) -> Self {
-        Self {
-            tool_call_id: Some(id.into()),
-            ..Self::new("tool", content)
-        }
+        Self { tool_call_id: Some(id.into()), ..Self::new("tool", content) }
     }
 }
 
@@ -66,13 +63,8 @@ fn wire(m: &Message) -> Value {
         map.remove("images");
     }
     if !m.images.is_empty() {
-        let mut parts =
-            vec![json!({"type": "text", "text": m.content.clone().unwrap_or_default()})];
-        parts.extend(
-            m.images
-                .iter()
-                .map(|u| json!({"type": "image_url", "image_url": {"url": u}})),
-        );
+        let mut parts = vec![json!({"type": "text", "text": m.content.clone().unwrap_or_default()})];
+        parts.extend(m.images.iter().map(|u| json!({"type": "image_url", "image_url": {"url": u}})));
         v["content"] = Value::Array(parts);
     }
     v
@@ -136,18 +128,14 @@ fn parse_usage(v: &Value) -> Option<Usage> {
     Some(Usage {
         input: u.get("prompt_tokens")?.as_u64()?,
         output: u.get("completion_tokens")?.as_u64()?,
-        cached: u["prompt_tokens_details"]["cached_tokens"]
-            .as_u64()
-            .unwrap_or(0),
+        cached: u["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0),
     })
 }
 
 impl Accumulator {
     /// Mengembalikan potongan teks baru kalau ada.
     pub fn push_line(&mut self, line: &str) -> Result<Option<String>, String> {
-        let Some(data) = line.trim_end().strip_prefix("data:") else {
-            return Ok(None);
-        };
+        let Some(data) = line.trim_end().strip_prefix("data:") else { return Ok(None) };
         let data = data.trim();
         if data == "[DONE]" {
             self.finished = true;
@@ -179,10 +167,7 @@ impl Accumulator {
                 },
             };
             let pos = found.unwrap_or_else(|| {
-                self.calls.push(Partial {
-                    index,
-                    ..Partial::default()
-                });
+                self.calls.push(Partial { index, ..Partial::default() });
                 self.calls.len() - 1
             });
             let call = &mut self.calls[pos];
@@ -213,24 +198,13 @@ impl Accumulator {
             .enumerate()
             .filter(|(_, c)| !c.name.is_empty())
             .map(|(i, c)| ToolCall {
-                id: if c.id.is_empty() {
-                    format!("call_{}_{i}", now_ms())
-                } else {
-                    c.id
-                },
+                id: if c.id.is_empty() { format!("call_{}_{i}", now_ms()) } else { c.id },
                 kind: "function".into(),
-                function: FunctionCall {
-                    name: c.name,
-                    arguments: c.args,
-                },
+                function: FunctionCall { name: c.name, arguments: c.args },
                 extra_content: c.extra,
             })
             .collect();
-        Completion {
-            content: self.content,
-            tool_calls,
-            usage: self.usage,
-        }
+        Completion { content: self.content, tool_calls, usage: self.usage }
     }
 }
 
@@ -241,13 +215,8 @@ pub struct HttpLlm {
 
 impl HttpLlm {
     pub fn new(timeout_secs: u64) -> anyhow::Result<Self> {
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(30))
-            .build()?;
-        Ok(Self {
-            client,
-            idle: Duration::from_secs(timeout_secs.max(5)),
-        })
+        let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(30)).build()?;
+        Ok(Self { client, idle: Duration::from_secs(timeout_secs.max(5)) })
     }
 
     async fn request(
@@ -258,14 +227,8 @@ impl HttpLlm {
         tools: &Value,
         on_text: OnText<'_>,
     ) -> Result<Completion, LlmError> {
-        let retry = |m: String| LlmError {
-            message: m,
-            retryable: true,
-        };
-        let fatal = |m: String| LlmError {
-            message: m,
-            retryable: false,
-        };
+        let retry = |m: String| LlmError { message: m, retryable: true };
+        let fatal = |m: String| LlmError { message: m, retryable: false };
 
         let messages: Vec<Value> = messages.iter().map(wire).collect();
         let mut body = json!({ "model": profile.model, "messages": messages, "stream": true });
@@ -281,10 +244,7 @@ impl HttpLlm {
         if profile.stream_usage {
             body["stream_options"] = json!({ "include_usage": true });
         }
-        let url = format!(
-            "{}/chat/completions",
-            profile.base_url.trim_end_matches('/')
-        );
+        let url = format!("{}/chat/completions", profile.base_url.trim_end_matches('/'));
         let mut req = self.client.post(url).json(&body);
         let keys = secrets::keys(name);
         let turn = KEY_TURN.load(Ordering::Relaxed);
@@ -298,16 +258,9 @@ impl HttpLlm {
 
         let status = resp.status();
         if !status.is_success() {
-            let text: String = resp
-                .text()
-                .await
-                .unwrap_or_default()
-                .chars()
-                .take(800)
-                .collect();
+            let text: String = resp.text().await.unwrap_or_default().chars().take(800).collect();
             let message = format!("HTTP {status}: {text}");
-            let mut retryable =
-                status.as_u16() == 429 || status.as_u16() == 408 || status.is_server_error();
+            let mut retryable = status.as_u16() == 429 || status.as_u16() == 408 || status.is_server_error();
             if keys.len() > 1 && matches!(status.as_u16(), 401 | 403 | 429) {
                 KEY_TURN.fetch_add(1, Ordering::Relaxed);
                 retryable = true;
@@ -346,18 +299,12 @@ impl HttpLlm {
             buf.extend_from_slice(&chunk);
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();
-                if let Some(t) = acc
-                    .push_line(&String::from_utf8_lossy(&line))
-                    .map_err(fatal)?
-                {
+                if let Some(t) = acc.push_line(&String::from_utf8_lossy(&line)).map_err(fatal)? {
                     on_text(&t);
                 }
             }
         }
-        if let Some(t) = acc
-            .push_line(&String::from_utf8_lossy(&buf))
-            .map_err(fatal)?
-        {
+        if let Some(t) = acc.push_line(&String::from_utf8_lossy(&buf)).map_err(fatal)? {
             on_text(&t);
         }
         if !acc.finished {
@@ -380,71 +327,9 @@ impl Llm for HttpLlm {
     }
 }
 
-pub fn parse_models_json(v: &Value) -> Vec<String> {
-    let arr = v["data"]
-        .as_array()
-        .or_else(|| v["models"].as_array())
-        .or_else(|| v.as_array());
-    let mut ids: Vec<String> = arr
-        .into_iter()
-        .flatten()
-        .filter_map(|m| {
-            m["id"]
-                .as_str()
-                .or_else(|| m["name"].as_str())
-                .or_else(|| m.as_str())
-        })
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    ids.sort();
-    ids.dedup();
-    ids
-}
-
-/// Ambil daftar model yang tersedia langsung dari endpoint `{base_url}/models`.
-pub async fn list_models(profile_name: &str, profile: &Profile) -> anyhow::Result<Vec<String>> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .build()?;
-    let url = format!("{}/models", profile.base_url.trim_end_matches('/'));
-    let mut req = client.get(&url);
-    let keys = secrets::keys(profile_name);
-    if let Some(key) = keys.first() {
-        req = req.bearer_auth(key);
-    }
-    let resp = req.send().await?;
-    let status = resp.status();
-    if !status.is_success() {
-        let body = resp
-            .text()
-            .await
-            .unwrap_or_default()
-            .chars()
-            .take(200)
-            .collect::<String>();
-        anyhow::bail!("HTTP {status}: {body}");
-    }
-    let v: Value = resp.json().await?;
-    Ok(parse_models_json(&v))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn parses_and_sorts_models() {
-        let v = json!({
-            "data": [
-                {"id": "gpt-4o"},
-                {"id": "claude-3-5-sonnet"},
-                {"id": "gpt-4o"},
-                {"id": ""}
-            ]
-        });
-        assert_eq!(parse_models_json(&v), vec!["claude-3-5-sonnet", "gpt-4o"]);
-    }
 
     #[test]
     fn assembles_split_tool_call() {
@@ -462,5 +347,110 @@ mod tests {
         let c = a.finish();
         assert_eq!(c.content, "ok");
         assert_eq!(c.tool_calls[0].function.arguments, r#"{"path":"a"}"#);
+    }
+}
+
+/// Ambil daftar model dari endpoint profil (`GET {base_url}/models`, format OpenAI).
+pub async fn list_models(name: &str, profile: &Profile) -> Result<Vec<String>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let url = format!("{}/models", profile.base_url.trim_end_matches('/'));
+    let mut req = client.get(url);
+    if let Some(key) = secrets::keys(name).first() {
+        req = req.bearer_auth(key);
+    }
+    let resp = req.send().await.map_err(|e| format!("gagal terhubung: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.map_err(|e| format!("gagal membaca respons: {e}"))?;
+    if !status.is_success() {
+        let short: String = text.chars().take(120).collect();
+        return Err(format!("HTTP {status}: {short}"));
+    }
+    parse_models(&text)
+}
+
+/// Terima `{"data":[{"id":..}]}`, `{"models":[..]}`, atau array langsung.
+pub fn parse_models(text: &str) -> Result<Vec<String>, String> {
+    let v: Value = serde_json::from_str(text).map_err(|_| "respons /models bukan JSON".to_string())?;
+    let items = v["data"].as_array().or_else(|| v["models"].as_array()).or_else(|| v.as_array());
+    let Some(items) = items else { return Err("format /models tidak dikenali".into()) };
+    let mut ids: Vec<String> = items
+        .iter()
+        .filter_map(|m| {
+            m.as_str()
+                .or_else(|| m["id"].as_str())
+                .or_else(|| m["name"].as_str())
+                .or_else(|| m["model"].as_str())
+                .map(|s| s.trim().to_string())
+        })
+        .filter(|s| !s.is_empty())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Err("endpoint tidak mengembalikan model".into());
+    }
+    Ok(ids)
+}
+
+/// Sembunyikan model yang bukan untuk chat (embedding, suara, gambar, moderasi) dari popup.
+pub fn chat_only(ids: &[String]) -> Vec<String> {
+    const SKIP: &[&str] = &["embed", "whisper", "tts", "moderation", "dall-e", "rerank", "transcribe"];
+    ids.iter()
+        .filter(|id| {
+            let l = id.to_lowercase();
+            !SKIP.iter().any(|s| l.contains(s))
+        })
+        .cloned()
+        .collect()
+}
+
+#[cfg(test)]
+mod model_list_tests {
+    use super::*;
+
+    #[test]
+    fn parses_common_shapes() {
+        let openai = r#"{"object":"list","data":[{"id":"gpt-4o"},{"id":"gpt-4o-mini"},{"id":"gpt-4o"}]}"#;
+        assert_eq!(parse_models(openai).unwrap(), vec!["gpt-4o", "gpt-4o-mini"]);
+        let ollama = r#"{"models":[{"name":"llama3:8b"},{"model":"qwen2.5:7b"}]}"#;
+        assert_eq!(parse_models(ollama).unwrap(), vec!["llama3:8b", "qwen2.5:7b"]);
+        assert_eq!(parse_models(r#"["b","a"]"#).unwrap(), vec!["a", "b"]);
+        assert!(parse_models("<html>").is_err());
+        assert!(parse_models(r#"{"data":[]}"#).is_err());
+        assert!(parse_models(r#"{"x":1}"#).is_err());
+    }
+
+    #[tokio::test]
+    async fn fetches_from_endpoint_over_http() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap();
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let body = r#"{"data":[{"id":"zeta-1"},{"id":"alpha-2"}]}"#;
+            let resp = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            sock.write_all(resp.as_bytes()).await.unwrap();
+            req
+        });
+        let profile: Profile = toml::from_str(&format!("base_url = \"http://127.0.0.1:{port}/v1/\"\nmodel = \"m\"")).unwrap();
+        let ids = list_models("zero-test-tanpa-kunci", &profile).await.unwrap();
+        assert_eq!(ids, vec!["alpha-2", "zeta-1"]);
+        let req = server.await.unwrap();
+        assert!(req.starts_with("GET /v1/models "), "{req}");
+
+        let dead: Profile = toml::from_str("base_url = \"http://127.0.0.1:1\"\nmodel = \"m\"").unwrap();
+        assert!(list_models("zero-test-tanpa-kunci", &dead).await.unwrap_err().contains("gagal terhubung"));
+    }
+
+    #[test]
+    fn hides_non_chat_models() {
+        let all: Vec<String> = ["gpt-4o", "text-embedding-3-small", "whisper-1", "tts-1", "o3-mini"].map(String::from).to_vec();
+        assert_eq!(chat_only(&all), vec!["gpt-4o", "o3-mini"]);
     }
 }

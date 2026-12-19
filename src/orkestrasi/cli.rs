@@ -1,9 +1,5 @@
 //! Subperintah CLI untuk T12.
-use super::{
-    batch,
-    board::{Board, Lock, Status},
-    bots, orchestrator, projects, set_paused,
-};
+use super::{batch, board::{Board, Lock, Status}, bots, orchestrator, projects, set_paused};
 use crate::config;
 use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
@@ -26,34 +22,19 @@ pub async fn run(words: &[String], profile: Option<String>, yes: bool) -> Result
             stopper.cancel();
         }
     });
-    let opts = orchestrator::Options {
-        root: root.clone(),
-        home: home.clone(),
-        profile: profile.clone(),
-        shell: yes,
-    };
+    let opts = orchestrator::Options { root: root.clone(), home: home.clone(), profile: profile.clone(), shell: yes };
     let handled = match word(0) {
         "pause" | "unpause" => {
             let on = word(0) == "pause";
             set_paused(&home, on)?;
-            println!(
-                "{}",
-                if on {
-                    "stop darurat AKTIF: tool, job, dan worker berhenti"
-                } else {
-                    "stop darurat dicabut"
-                }
-            );
+            println!("{}", if on { "stop darurat AKTIF: tool, job, dan worker berhenti" } else { "stop darurat dicabut" });
             true
         }
         "orchestrate" => {
             if rest(1).is_empty() {
                 bail!("zero orchestrate \"tujuan\" [--yes]");
             }
-            println!(
-                "{}",
-                orchestrator::run(&opts, &rest(1), &cancel, &print).await?
-            );
+            println!("{}", orchestrator::run(&opts, &rest(1), &cancel, &print).await?);
             true
         }
         "board" => {
@@ -62,10 +43,7 @@ pub async fn run(words: &[String], profile: Option<String>, yes: bool) -> Result
         }
         "group" => {
             if word(1).is_empty() {
-                println!(
-                    "bot: {}\nzero group <bot1,bot2> \"topik\"",
-                    bots::list(&home)?
-                );
+                println!("bot: {}\nzero group <bot1,bot2> \"topik\"", bots::list(&home)?);
             } else {
                 bots::group(&root, &home, word(1), &rest(2), &cancel, &print).await?;
             }
@@ -91,12 +69,7 @@ pub async fn run(words: &[String], profile: Option<String>, yes: bool) -> Result
     Ok(handled)
 }
 
-async fn board(
-    home: &Path,
-    opts: &orchestrator::Options,
-    words: &[String],
-    cancel: &CancellationToken,
-) -> Result<()> {
+async fn board(home: &Path, opts: &orchestrator::Options, words: &[String], cancel: &CancellationToken) -> Result<()> {
     let word = |i: usize| words.get(i).map(String::as_str).unwrap_or("");
     let id = || word(2).trim_start_matches('#').parse::<u32>();
     if word(1) == "run" {
@@ -113,11 +86,7 @@ async fn board(
     match word(1) {
         // zero board add "judul" ["detail"] [1,2]
         "add" => {
-            let deps = word(4)
-                .split(',')
-                .filter(|s| !s.is_empty())
-                .map(str::parse)
-                .collect::<Result<_, _>>()?;
+            let deps = word(4).split(',').filter(|s| !s.is_empty()).map(str::parse).collect::<Result<_, _>>()?;
             println!("#{}", board.add(word(2), word(3), deps, true)?);
         }
         "attach" => {
