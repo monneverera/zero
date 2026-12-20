@@ -248,12 +248,10 @@ pub async fn install(home: &Path, source: &str) -> Result<String> {
     let (dir, tmp) = if is_git {
         let tmp = std::env::temp_dir().join(format!("zero-tool-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
-        let out = Command::new("git")
-            .args(["clone", "--depth", "1", "--", source])
-            .arg(&tmp)
-            .output()
-            .await
-            .context("git tidak bisa dijalankan")?;
+        let mut cmd = Command::new("git");
+        cmd.args(["clone", "--depth", "1", "--", source]).arg(&tmp);
+        crate::tools::no_window(cmd.as_std_mut());
+        let out = cmd.output().await.context("git tidak bisa dijalankan")?;
         if !out.status.success() {
             bail!("git clone gagal: {}", String::from_utf8_lossy(&out.stderr).trim());
         }
@@ -313,17 +311,17 @@ pub async fn run(home: &Path, workdir: &Path, name: &str, args: &Value) -> Resul
     check_args(&c.spec, args)?;
     let dir = c.dir.display().to_string();
     let parts: Vec<String> = c.spec.command.iter().map(|p| p.replace("{dir}", &dir)).collect();
-    let mut child = Command::new(&parts[0])
-        .args(&parts[1..])
+    let mut cmd = Command::new(&parts[0]);
+    cmd.args(&parts[1..])
         .current_dir(workdir)
         .env("ZERO_TOOL_DIR", &dir)
         .env("ZERO_WORKDIR", workdir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .with_context(|| format!("gagal menjalankan {}", parts[0]))?;
+        .kill_on_drop(true);
+    crate::tools::no_window(cmd.as_std_mut());
+    let mut child = cmd.spawn().with_context(|| format!("gagal menjalankan {}", parts[0]))?;
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(args.to_string().as_bytes()).await;
     }

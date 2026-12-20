@@ -39,6 +39,7 @@ pub async fn run(root: &Path, args: &Value, write: bool) -> Result<String> {
     let mut cmd = tokio::process::Command::new(gh);
     cmd.args(&argv).current_dir(root).env("GH_PROMPT_DISABLED", "1").stdin(Stdio::null()).kill_on_drop(true);
     crate::tools::scrub_env(&mut cmd);
+    crate::tools::no_window(cmd.as_std_mut());
     let out = tokio::time::timeout(Duration::from_secs(60), cmd.output()).await??;
     let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if !out.status.success() {

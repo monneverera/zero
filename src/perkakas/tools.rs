@@ -436,7 +436,7 @@ pub(crate) fn scrub_env(cmd: &mut Command) {
 
 #[cfg(windows)]
 pub(crate) fn build_shell(command: &str, shell: Option<&str>) -> Command {
-    if shell == Some("cmd") {
+    let mut c = if shell == Some("cmd") {
         let mut c = Command::new("cmd.exe");
         c.raw_arg(format!("/S /C \"{command}\""));
         c
@@ -445,7 +445,23 @@ pub(crate) fn build_shell(command: &str, shell: Option<&str>) -> Command {
         c.args(["-NoProfile", "-NonInteractive", "-Command"]);
         c.arg(format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; {command}"));
         c
-    }
+    };
+    no_window(c.as_std_mut());
+    c
+}
+
+/// Jangan biarkan proses anak membuat jendela konsol sendiri: di TUI itu merusak layar
+/// (teks bertumpuk) dan bisa membuat program menunggu konsol yang salah.
+/// Untuk `tokio::process::Command`, panggil dengan `cmd.as_std_mut()`.
+#[cfg(windows)]
+pub(crate) fn no_window(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn no_window<T>(cmd: &mut T) -> &mut T {
+    cmd
 }
 
 #[cfg(not(windows))]

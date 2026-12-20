@@ -83,6 +83,7 @@ impl Client {
                 .stderr(Stdio::null())
                 .kill_on_drop(true);
             scrub_env(&mut cmd);
+            crate::tools::no_window(cmd.as_std_mut());
             let mut child = cmd.spawn()?;
             let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or_else(|| anyhow!("tanpa stdin"))?));
             let stdout = child.stdout.take().ok_or_else(|| anyhow!("tanpa stdout"))?;

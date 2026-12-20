@@ -11,12 +11,10 @@ pub async fn expand(tools: &Tools, input: &str) -> (String, bool) {
     let words = input.split_whitespace().filter_map(|w| w.strip_prefix('@')).take(5);
     for word in words {
         let body = if word == "diff" {
-            Command::new("git")
-                .args(["--no-pager", "diff", "--no-ext-diff", "--no-textconv", "HEAD"])
-                .current_dir(&tools.root)
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            let mut cmd = Command::new("git");
+            cmd.args(["--no-pager", "diff", "--no-ext-diff", "--no-textconv", "HEAD"]).current_dir(&tools.root);
+            crate::tools::no_window(&mut cmd);
+            cmd.output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         } else if word.starts_with("https://") || word.starts_with("http://") {
             web_used = true;
             Some(web::fetch(word).await.unwrap_or_else(|e| format!("gagal mengambil: {e:#}")))

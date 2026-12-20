@@ -184,6 +184,8 @@ struct App {
     scroll: usize,
     running: Option<Arc<Control>>,
     paused: bool,
+    /// Worker sudah berhenti (channel event tertutup): cabang event dimatikan supaya tidak berputar.
+    worker_done: bool,
     turn_started: Option<Instant>,
     last_turn_duration: Option<Duration>,
     active_tool: Option<String>,
@@ -242,6 +244,7 @@ impl Default for App {
             scroll: 0,
             running: None,
             paused: false,
+            worker_done: false,
             turn_started: None,
             last_turn_duration: None,
             active_tool: None,
@@ -512,6 +515,8 @@ pub async fn run(
         if let Err(e) = terminal.draw(|f| draw(f, &mut app)) {
             break Err(e.into());
         }
+        // Setelah worker berhenti, cabang event dimatikan supaya recv() yang selalu None tidak berputar.
+        let worker_alive = app.running.is_some() || !app.worker_done;
         tokio::select! {
             _ = spinner.tick(), if app.running.is_some() => {
                 app.tick = app.tick.wrapping_add(1);
@@ -554,12 +559,19 @@ pub async fn run(
                 }
             }
             Some(m) = model_rx.recv() => app.on_models(m),
-            Some(e) = events.recv() => {
-                app.event(e);
-                while let Ok(e) = events.try_recv() {
+            maybe = events.recv(), if worker_alive => match maybe {
+                Some(e) => {
                     app.event(e);
+                    while let Ok(e) = events.try_recv() {
+                        app.event(e);
+                    }
                 }
-            }
+                // Semua pengirim event hilang (worker mati/panic): jangan biarkan UI "sibuk" selamanya.
+                None => {
+                    app.worker_done = true;
+                    app.event(Event::Done);
+                }
+            },
         }
         if app.quit {
             break Ok(());

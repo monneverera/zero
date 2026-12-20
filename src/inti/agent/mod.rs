@@ -924,7 +924,9 @@ impl Agent {
     }
 
     /// Satu permintaan ke model, dengan retry dan profil cadangan.
+    /// Percobaan dibatasi per giliran: error yang bisa diulang tidak boleh membuat satu langkah berputar selamanya.
     async fn request(&mut self, ctl: &Control) -> Option<Completion> {
+        const MAX_TRIES: u32 = 8;
         let mut messages = vec![Message::new("system", self.system_prompt())];
         messages.extend(self.session.messages.clone());
         for m in messages.iter_mut().rev().filter(|m| !m.images.is_empty()).skip(3) {
@@ -936,6 +938,7 @@ impl Agent {
         let mut used_fallback = false;
         let mut compacted = false;
         let mut attempt = 0u32;
+        let mut tries = 0u32;
         loop {
             let profile = match self.config.profile(&name) {
                 Ok(p) => p.clone(),
@@ -980,9 +983,10 @@ impl Agent {
                     self.emit_status();
                     return Some(done);
                 }
-                Err(e) if streamed.is_empty() && e.retryable && attempt < 3 => {
+                Err(e) if streamed.is_empty() && e.retryable && attempt < 3 && tries < MAX_TRIES => {
                     let wait = 1u64 << attempt;
                     attempt += 1;
+                    tries += 1;
                     self.notice(format!("{} · coba lagi {wait}s ({attempt}/3)", e.message));
                     tokio::select! {
                         _ = ctl.cancel.cancelled() => return None,

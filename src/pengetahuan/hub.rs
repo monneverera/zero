@@ -76,12 +76,12 @@ pub fn install(home: &Path, source: &str, force: bool) -> Result<String> {
 fn install_from(home: &Path, source: &str, temp: &Path, force: bool) -> Result<String> {
     let (base, sub) = source.split_once('#').unwrap_or((source, ""));
     let root = if base.starts_with("https://") {
-        let ok = Command::new("git")
-            .args(["clone", "--depth", "1", "--", base])
-            .arg(temp)
-            .status()
-            .context("git tidak bisa dijalankan")?
-            .success();
+        let ok = {
+            let mut cmd = Command::new("git");
+            cmd.args(["clone", "--depth", "1", "--", base]).arg(temp);
+            crate::tools::no_window(&mut cmd);
+            cmd.status().context("git tidak bisa dijalankan")?.success()
+        };
         if !ok {
             bail!("git clone gagal");
         }

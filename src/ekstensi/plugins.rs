@@ -339,12 +339,10 @@ async fn fetch(source: &str) -> Result<Fetched> {
     }
     let tmp = std::env::temp_dir().join(format!("zero-plugin-{}-{}", std::process::id(), crate::session::now_ms()));
     let _ = fs::remove_dir_all(&tmp);
-    let out = Command::new("git")
-        .args(["clone", "--depth", "1", "--", source])
-        .arg(&tmp)
-        .output()
-        .await
-        .context("git tidak bisa dijalankan")?;
+    let mut cmd = Command::new("git");
+    cmd.args(["clone", "--depth", "1", "--", source]).arg(&tmp);
+    crate::tools::no_window(cmd.as_std_mut());
+    let out = cmd.output().await.context("git tidak bisa dijalankan")?;
     if !out.status.success() {
         bail!("git clone gagal: {}", String::from_utf8_lossy(&out.stderr).trim());
     }

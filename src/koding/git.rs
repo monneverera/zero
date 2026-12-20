@@ -5,14 +5,14 @@ use std::{path::Path, process::{Command, Stdio}};
 
 fn run(root: &Path, args: &[&str]) -> Result<String> {
     // fsmonitor dan diff eksternal dari config repo bisa menjalankan program, jadi dimatikan.
-    let out = Command::new("git")
-        .args(["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "core.quotepath=false"])
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "core.quotepath=false"])
         .args(args)
         .current_dir(root)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| anyhow!("git tidak bisa dijalankan: {e}"))?;
+        .stdin(Stdio::null());
+    crate::tools::no_window(&mut cmd);
+    let out = cmd.output().map_err(|e| anyhow!("git tidak bisa dijalankan: {e}"))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if !out.status.success() {
         bail!("git {}: {}", args.first().unwrap_or(&""), text.trim());
