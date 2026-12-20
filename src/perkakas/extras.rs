@@ -91,8 +91,17 @@ pub fn schemas(memory: bool) -> Vec<Value> {
             json!({"action": s, "number": n}), &["action"]),
         tool("github_write", "GitHub tulis. action: issue_create, pr_create (title, body), issue_comment (number, body).",
             json!({"action": s, "number": n, "title": s, "body": s}), &["action"]),
-        tool("subagent", "Delegasikan riset baca-saja ke subagent paralel (maks 4). Tiap tugas harus lengkap sendiri.",
-            json!({"tasks": {"type": "array", "items": s}}), &["tasks"]),
+        tool("subagent",
+            "Delegasikan tugas ke subagent paralel (maks 4 per panggilan). Tiap tugas: string, atau objek \
+             {task, role, steps, parallel}. role: riset (baca saja, default), rangkum (tanpa tool), edit (ubah file \
+             di folder kerja). steps = batas langkah (default dari config), parallel = jumlah subagent paralel. \
+             Tiap tugas harus lengkap sendiri karena subagent tidak melihat percakapan ini.",
+            json!({"tasks": {"type": "array", "items": {"oneOf": [
+                s,
+                {"type": "object", "properties": {
+                    "task": s, "role": s, "steps": n, "parallel": n
+                }, "required": ["task"]}
+            ]}}}), &["tasks"]),
     ];
     if !memory {
         all.retain(|t| !uses_memory(t["function"]["name"].as_str().unwrap_or("")));

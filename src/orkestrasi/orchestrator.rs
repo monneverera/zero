@@ -6,6 +6,7 @@ use crate::{
     redact::redact,
     runner,
     session::Session,
+    subagent,
 };
 use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
@@ -15,6 +16,9 @@ use tokio_util::sync::CancellationToken;
 
 const MAX_PARALLEL: usize = 3;
 const MAX_ATTEMPTS: u32 = 2;
+/// Batas atas untuk angka yang datang dari model (planner).
+const MAX_STEPS_CAP: usize = 60;
+const MAX_PARALLEL_CAP: usize = 6;
 
 pub type Progress<'a> = &'a (dyn Fn(String) + Send + Sync);
 
@@ -58,7 +62,14 @@ fn parse_plan(text: &str, board: &mut Board) -> Result<usize> {
             .collect();
         let title = item["title"].as_str().unwrap_or("");
         let detail = item["detail"].as_str().unwrap_or("");
-        ids.push(board.add(title, detail, deps, item["write"].as_bool().unwrap_or(true))?);
+        // Angka dari model tidak dipercaya mentah: di-clamp ke batas aman.
+        // Tanpa "role", perilaku lama dipertahankan: write dari rencana (default true).
+        let role = item["role"].as_str().and_then(subagent::Role::parse);
+        let steps = item["steps"].as_u64().map(|n| (n as usize).clamp(1, MAX_STEPS_CAP));
+        let parallel = item["parallel"].as_u64().map(|n| (n as usize).clamp(1, MAX_PARALLEL_CAP));
+        let write = role.map_or(item["write"].as_bool().unwrap_or(true), subagent::Role::writes);
+        let label = role.unwrap_or_default().label();
+        ids.push(board.add_with(title, detail, deps, write, label, steps, parallel)?);
     }
     Ok(ids.len())
 }
@@ -82,10 +93,15 @@ fn check_root(root: &std::path::Path) -> Result<()> {
 }
 
 fn brief(task: &Task, board: &Board, goal: &str) -> String {
+    let role = match task.role.as_str() {
+        "rangkum" => "Hanya meringkas bahan yang diberikan; jangan memakai tool.",
+        "edit" => "Boleh mengubah file di folder kerja; baca dulu sebelum mengedit.",
+        _ => "Hanya membaca dan meneliti; jangan mengubah file.",
+    };
     let mut text = format!(
-        "Kamu worker. Tujuan besar: {goal}\n\nTugasmu #{}: {}\n{}\n\nKerjakan hanya tugas ini, lalu laporkan \
-         hasil dan file yang diubah.",
-        task.id, task.title, task.detail
+        "Kamu worker (peran: {}). Tujuan besar: {goal}\n\nTugasmu #{}: {}\n{}\n\n{role} Kerjakan hanya tugas ini, lalu \
+         laporkan hasil dan file yang diubah.",
+        task.role, task.id, task.title, task.detail
     );
     for dep in board.tasks.iter().filter(|t| task.deps.contains(&t.id)) {
         let short: String = dep.result.chars().take(3000).collect();
@@ -119,6 +135,14 @@ pub async fn work(opts: &Options, goal: &str, cancel: &CancellationToken, say: P
     if opts.shell {
         allow.extend(["shell".to_string(), "check".to_string()]);
     }
+    // Batas dari papan (planner) atau config; hanya peran edit yang butuh tool tulis.
+    let clip = |task: &Task| {
+        let mut allow = allow.clone();
+        if task.role != "edit" {
+            allow.retain(|a| a != "write_file" && a != "edit_file");
+        }
+        (allow, task.steps.unwrap_or(config.max_steps))
+    };
     let mut board = Board::load(&opts.home)?;
     board.revive();
     let mut running: JoinSet<(u32, Result<runner::Done>)> = JoinSet::new();
@@ -148,10 +172,13 @@ pub async fn work(opts: &Options, goal: &str, cancel: &CancellationToken, say: P
                 board.beat(&busy);
                 board.save(&opts.home)?;
                 say(format!("mulai #{} {}", task.id, task.title));
-                let (root, profile, allow) = (opts.root.clone(), opts.profile.clone(), allow.clone());
+                let (profile, extra) = (opts.profile.clone(), task.steps);
+                let (allow, fallback) = clip(&task);
+                let steps = extra.unwrap_or(fallback);
+                let root = opts.root.clone();
                 let (id, token) = (task.id, stop.child_token());
                 running.spawn(async move {
-                    (id, runner::run_with(root, profile, Session::default(), prompt, allow, token).await)
+                    (id, runner::run_with(root, profile, Session::default(), prompt, allow, token, Some(steps)).await)
                 });
             }
         }
@@ -248,8 +275,10 @@ pub async fn run(opts: &Options, goal: &str, cancel: &CancellationToken, say: Pr
         let name = opts.profile.clone().unwrap_or_else(|| config.default_profile.clone());
         let llm = Arc::new(HttpLlm::new(config.request_timeout_secs)?);
         let system = "Kamu orchestrator. Pecah tujuan jadi 1-12 tugas kecil. Balas HANYA array JSON: \
-                      [{\"title\":\"...\",\"detail\":\"...\",\"deps\":[1],\"write\":true}]. deps = nomor urut \
-                      tugas sebelumnya. write=false hanya untuk tugas yang cuma membaca.";
+                      [{\"title\":\"...\",\"detail\":\"...\",\"deps\":[1],\"role\":\"riset\",\"steps\":20,\"parallel\":2}]. \
+                      deps = nomor urut tugas sebelumnya. role: riset (baca saja), rangkum (tanpa tool), edit (mengubah \
+                      file). steps = batas langkah worker (1-60), parallel = subagent paralel (1-6). Angka boleh \
+                      dihilangkan untuk memakai default.";
         say("menyusun rencana…".into());
         let question = format!("Tujuan: {goal}\nFolder kerja: {}", opts.root.display());
         let (text, _) = ask(&llm, &name, config.profile(&name)?, system, question).await?;
@@ -282,5 +311,26 @@ mod tests {
         assert_eq!(b.tasks[1].deps, vec![b.tasks[0].id]);
         assert!(!b.tasks[1].write);
         assert!(parse_plan("tidak ada", &mut b).is_err());
+    }
+
+    #[test]
+    fn plan_clamps_role_steps_and_parallel() {
+        let mut b = Board::default();
+        parse_plan(
+            r#"[{"title":"a","role":"rangkum","steps":999,"parallel":99},
+                {"title":"b","role":"edit","steps":0,"parallel":0},
+                {"title":"c","role":"ngawur","write":false},
+                {"title":"d"}]"#,
+            &mut b,
+        )
+        .unwrap();
+        let t = &b.tasks;
+        assert_eq!((t[0].role.as_str(), t[0].steps, t[0].parallel), ("rangkum", Some(MAX_STEPS_CAP), Some(MAX_PARALLEL_CAP)));
+        assert!(!t[0].write, "peran rangkum tidak menulis");
+        assert_eq!((t[1].steps, t[1].parallel), (Some(1), Some(1)), "nol dinaikkan ke satu");
+        assert!(t[1].write, "peran edit menulis");
+        assert_eq!(t[2].role, "riset", "role tak dikenal jatuh ke default");
+        assert!(!t[2].write, "tanpa role, write dari rencana dihormati");
+        assert!(t[3].write, "tanpa role dan write, default lama true");
     }
 }

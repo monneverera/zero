@@ -31,6 +31,7 @@ pub async fn run(root: &Path, profile: Option<String>, input: &Path, output: &Pa
             prompt.to_string(),
             allow.clone(),
             CancellationToken::new(),
+            None,
         )
         .await;
         let row = match done {

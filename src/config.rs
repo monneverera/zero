@@ -98,6 +98,10 @@ pub struct Config {
     pub memory: bool,
     /// Profil murah untuk tugas ringan (meringkas konteks).
     pub light_profile: Option<String>,
+    /// Batas langkah tiap subagent (default 20; orchestrator boleh memberi angka lebih kecil).
+    pub subagent_steps: usize,
+    /// Jumlah subagent yang jalan paralel (default 4; orchestrator boleh memberi angka lebih kecil).
+    pub subagent_parallel: usize,
     pub search: Option<SearchConfig>,
     /// Mode persetujuan: manual | smart | yolo | off
     pub approval: Mode,
@@ -151,6 +155,8 @@ impl Default for Config {
             theme: "dark".into(),
             memory: true,
             light_profile: None,
+            subagent_steps: 20,
+            subagent_parallel: 4,
             search: None,
             approval: Mode::Smart,
             moa: Vec::new(),

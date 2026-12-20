@@ -1315,15 +1315,35 @@ impl Agent {
     }
 
     async fn delegate(&mut self, args: &Value, ctl: &Control) -> String {
-        let tasks: Vec<String> = args["tasks"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|v| v.as_str().map(String::from))
-            .collect();
-        if tasks.is_empty() {
+        // Tiap tugas boleh string biasa (peran riset) atau {"task":..., "role":..., "steps":..., "parallel":...}.
+        let mut jobs: Vec<(String, subagent::Role, subagent::Limits)> = Vec::new();
+        for item in args["tasks"].as_array().into_iter().flatten() {
+            let (task, role, steps, parallel) = match item {
+                Value::String(s) => (s.clone(), None, None, None),
+                Value::Object(o) => (
+                    o["task"].as_str().unwrap_or("").to_string(),
+                    o["role"].as_str().and_then(subagent::Role::parse),
+                    o["steps"].as_u64().map(|n| n as usize),
+                    o["parallel"].as_u64().map(|n| n as usize),
+                ),
+                _ => continue,
+            };
+            if task.trim().is_empty() {
+                continue;
+            }
+            let role = role.unwrap_or_default();
+            let limits = subagent::Limits {
+                // Angka dari model di-clamp: default 20 langkah, maks 60; paralel maks 6.
+                steps: steps.unwrap_or(self.config.subagent_steps).clamp(1, 60),
+                parallel: parallel.unwrap_or(self.config.subagent_parallel).clamp(1, 6),
+            };
+            jobs.push((task, role, limits));
+        }
+        if jobs.is_empty() {
             return "ERROR: 'tasks' wajib".into();
         }
+        // Maks 4 tugas per panggilan supaya biaya tidak meledak.
+        jobs.truncate(4);
         let name = self
             .config
             .light_profile
@@ -1339,8 +1359,10 @@ impl Agent {
             config: &self.config,
             secrets: &self.known_secrets,
             cancel: &ctl.cancel,
+            checkpoint: Some(self.checkpoint_dir()),
+            turn: self.turn,
         };
-        let out = subagent::run(ctx, tasks).await;
+        let out = subagent::run(ctx, jobs).await;
         self.add_usage(out.input, out.output, profile.price_input, profile.price_output);
         out.text
     }

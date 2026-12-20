@@ -31,6 +31,12 @@ pub struct Task {
     pub status: Status,
     /// true = mengubah file, jadi tidak boleh paralel dengan tugas lain.
     pub write: bool,
+    /// Peran subagent/worker: riset (default), rangkum, atau edit.
+    pub role: String,
+    /// Batas langkah dari orchestrator; None = pakai config.
+    pub steps: Option<usize>,
+    /// Jumlah subagent paralel untuk tugas ini; None = pakai config.
+    pub parallel: Option<usize>,
     pub attachments: Vec<PathBuf>,
     pub result: String,
     pub attempts: u32,
@@ -66,6 +72,21 @@ impl Board {
     }
 
     pub fn add(&mut self, title: &str, detail: &str, deps: Vec<u32>, write: bool) -> Result<u32> {
+        self.add_with(title, detail, deps, write, "riset", None, None)
+    }
+
+    /// Tambah tugas dengan peran dan batas dari orchestrator.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_with(
+        &mut self,
+        title: &str,
+        detail: &str,
+        deps: Vec<u32>,
+        write: bool,
+        role: &str,
+        steps: Option<usize>,
+        parallel: Option<usize>,
+    ) -> Result<u32> {
         if title.trim().is_empty() {
             bail!("judul tugas kosong");
         }
@@ -80,6 +101,9 @@ impl Board {
             detail: detail.chars().take(4000).collect(),
             deps,
             write,
+            role: role.to_string(),
+            steps,
+            parallel,
             ..Task::default()
         });
         Ok(self.next)
@@ -120,7 +144,15 @@ impl Board {
         for t in &self.tasks {
             let deps = if t.deps.is_empty() { String::new() } else { format!("  (butuh {:?})", t.deps) };
             let files = if t.attachments.is_empty() { String::new() } else { format!("  📎{}", t.attachments.len()) };
-            out.push_str(&format!("#{} [{:?}] {}{deps}{files}\n", t.id, t.status, t.title));
+            let limits = match (t.steps, t.parallel) {
+                (None, None) => String::new(),
+                (s, p) => format!(
+                    "  {{{}{}}}",
+                    s.map(|n| format!("{n} langkah")).unwrap_or_default(),
+                    p.map(|n| format!(" par {n}")).unwrap_or_default()
+                ),
+            };
+            out.push_str(&format!("#{} [{:?}] {}{deps}{files}  <{}>{limits}\n", t.id, t.status, t.title, t.role));
         }
         out
     }

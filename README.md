@@ -55,6 +55,8 @@ Tanpa orang di depan layar (daemon, API, Telegram), aksi yang butuh izin ditolak
 default_profile = "default"
 max_steps = 40
 budget_usd = 2.0            # batas biaya per sesi (butuh harga di profil)
+subagent_steps = 20         # batas langkah tiap subagent (orchestrator bisa menurunkan)
+subagent_parallel = 4       # subagent yang jalan sekaligus
 
 [permissions]               # allow | ask | deny
 write_file = "ask"
@@ -129,8 +131,10 @@ zero daemon        # aturan otomatis dan peringatan offline
 ## Multi-agent (T12)
 
 - `/orchestrate <tujuan>` atau `zero orchestrate`: rencana 1-12 tugas, maks 3 worker, direview, maks 2 percobaan
+- Planner menentukan per tugas: `role` (`riset` baca saja, `rangkum` tanpa tool, `edit` boleh ubah file), `steps` (batas langkah, 1-60), dan `parallel` (subagent paralel, 1-6). Angka dari model selalu di-clamp
 - Worker boleh edit file di folder kerja. Shell hanya dengan `--yes` (TUI: mode yolo/off). Aksi berisiko selalu ditolak
 - Tugas yang menulis file berjalan satu per satu
+- Subagent (`subagent`): `tasks` berupa string atau `{task, role, steps, parallel}`, maks 4 tugas per panggilan. Peran `edit` berjalan sendirian dan tercatat di checkpoint (`/undo`)
 - `/group perancang,pengkritik <topik>`; bot sendiri di `.zero/bots.toml` (`[nama]`, `role`, `profile`)
 - `.zero/projects.toml`: `[nama]` `folders = [...]`, pakai `zero --project nama`
 - `zero pause` menghentikan tool, job, dan worker di semua proses

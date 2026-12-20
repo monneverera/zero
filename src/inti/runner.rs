@@ -19,9 +19,10 @@ pub struct Done {
 
 /// Aksi yang butuh izin hanya lolos kalau nama tool ada di `allow` dan tidak berisiko.
 pub async fn run(root: PathBuf, profile: Option<String>, session: Session, prompt: String, allow: Vec<String>) -> Result<Done> {
-    run_with(root, profile, session, prompt, allow, CancellationToken::new()).await
+    run_with(root, profile, session, prompt, allow, CancellationToken::new(), None).await
 }
 
+/// `max_steps`: batas langkah untuk giliran ini (dari orchestrator); None = config.
 pub async fn run_with(
     root: PathBuf,
     profile: Option<String>,
@@ -29,8 +30,13 @@ pub async fn run_with(
     prompt: String,
     allow: Vec<String>,
     cancel: CancellationToken,
+    max_steps: Option<usize>,
 ) -> Result<Done> {
-    let config = Config::load(&root)?;
+    let mut config = Config::load(&root)?;
+    if let Some(n) = max_steps {
+        // Project sudah boleh memperketat; orchestrator hanya boleh lebih ketat lagi.
+        config.max_steps = config.max_steps.min(n.max(1));
+    }
     let profile = profile.unwrap_or_else(|| config.default_profile.clone());
     config.profile(&profile)?;
     let llm = Arc::new(HttpLlm::new(config.request_timeout_secs)?);
