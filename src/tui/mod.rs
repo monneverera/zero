@@ -233,6 +233,8 @@ struct App {
     approval_rect: Option<Rect>,
     /// Tangkap event mouse (klik tombol + scroll). Default mati agar select-copy & paste native terminal jalan; F2 menyalakan.
     mouse: bool,
+    /// API lokal (frontend) menyala di proses ini; port saat menyala.
+    server: Option<u16>,
 }
 
 impl Default for App {
@@ -283,6 +285,7 @@ impl Default for App {
             chat_rect: Rect::default(),
             approval_rect: None,
             mouse: false,
+            server: None,
         }
     }
 }
@@ -337,6 +340,7 @@ pub(crate) const COMMANDS: &[(&str, &str)] = &[
     ("/export", "simpan sesi ke markdown"),
     ("/delete", "<id> hapus sesi"),
     ("/theme", "dark, cyberpunk, light, mono"),
+    ("/server", "API lokal frontend: on, off, status"),
     ("/quit", "keluar"),
 ];
 
@@ -447,6 +451,7 @@ pub async fn run(
     home: PathBuf,
     root: PathBuf,
     theme: String,
+    server: bool,
 ) -> anyhow::Result<()> {
     let (jobs, mut job_rx) = mpsc::unbounded_channel::<Job>();
     let done_tx = agent.sender();
@@ -510,6 +515,10 @@ pub async fn run(
         git_branch,
         ..App::default()
     };
+    // zero --server: API lokal ikut menyala bersama TUI.
+    if server {
+        app.server_command("on");
+    }
     let (model_tx, mut model_rx) = mpsc::unbounded_channel::<ModelList>();
     app.model_tx = Some(model_tx);
     app.load_menu();
@@ -1090,6 +1099,42 @@ impl App {
         }
     }
 
+    /// `/server [on|off|status]`: nyalakan/matikan API lokal untuk frontend.
+    /// Dikerjakan langsung di TUI (bukan worker agent) supaya listener hidup
+    /// di runtime yang sama dan statusnya bisa langsung ditampilkan.
+    fn server_command(&mut self, rest: &str) {
+        let cmd = rest.split_whitespace().next().unwrap_or("status");
+        match cmd {
+            "on" | "start" => {
+                let root = self.root.clone();
+                match crate::api::start_blocking(root) {
+                    Ok(info) => {
+                        self.server = Some(info.port);
+                        self.items.push(Item::Notice(format!(
+                            "API aktif di http://127.0.0.1:{} (folder kerja {})",
+                            info.port,
+                            info.root.display()
+                        )));
+                    }
+                    Err(e) => self.items.push(Item::Notice(format!("gagal menyalakan API: {e:#}"))),
+                }
+            }
+            "off" | "stop" => {
+                let nyala = crate::api::stop();
+                self.server = None;
+                self.items.push(Item::Notice(if nyala { "API dimatikan".into() } else { "API memang belum menyala".into() }));
+            }
+            _ => match crate::api::current() {
+                Some(info) => self.items.push(Item::Notice(format!(
+                    "API menyala di http://127.0.0.1:{} (folder kerja {})",
+                    info.port,
+                    info.root.display()
+                ))),
+                None => self.items.push(Item::Notice("API mati. Nyalakan: /server on  ·  atau mulai dengan zero --server".into())),
+            },
+        }
+    }
+
     fn submit(&mut self, jobs: &mpsc::UnboundedSender<Job>) {
         let text: String = self.input.iter().collect::<String>().trim().to_string();
         if text.is_empty() {
@@ -1108,6 +1153,8 @@ impl App {
         self.scroll = 0;
         if text == "/quit" || text == "/exit" {
             self.quit = true;
+        } else if text == "/server" || text.starts_with("/server ") {
+            self.server_command(text.strip_prefix("/server").unwrap_or(""));
         } else if let Some(name) = text.strip_prefix("/theme") {
             self.set_theme(name.trim());
         } else if let Some(ctl) = &self.running {
@@ -1905,7 +1952,7 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &mut App, pal: &Palette) {
     let keys_h = if show_keys { 5 } else { 0 };
     let mcp_h = if app.mcp_info.is_empty() { 0 } else { app.mcp_info.len().min(4) as u16 + 2 };
     let [info_area, mcp_area, todo_area, keys_area] = Layout::vertical([
-        Constraint::Length(11),
+        Constraint::Length(12),
         Constraint::Length(mcp_h),
         Constraint::Min(5),
         Constraint::Length(keys_h),
@@ -2000,6 +2047,14 @@ fn draw_sidebar(f: &mut Frame, area: Rect, app: &mut App, pal: &Palette) {
             ),
             Span::styled("  Tool ", style(pal.muted)),
             Span::styled(app.view.as_str(), style(pal.cyan).add_modifier(Modifier::BOLD)),
+        ]),
+        Line::from(vec![
+            Span::styled("API     ", style(pal.muted)),
+            match app.server {
+                Some(port) => Span::styled(format!("on :{port}"), style(pal.ok).add_modifier(Modifier::BOLD)),
+                None => Span::styled("off", style(pal.muted)),
+            },
+            Span::styled("  /server", style(pal.muted)),
         ]),
     ];
 
@@ -2694,6 +2749,25 @@ mod tests {
         // Tiny terminal guard
         let mut tiny = Terminal::new(TestBackend::new(10, 5)).unwrap();
         tiny.draw(|f| draw(f, &mut app)).unwrap();
+    }
+
+    #[tokio::test]
+    async fn slash_server_menyalakan_dan_mematikan_api() {
+        let mut app = App { root: std::env::temp_dir(), ..App::default() };
+        let (tx, _rx) = mpsc::unbounded_channel();
+        // /server on: API menyala dan portnya tercatat di status.
+        app.set_input("/server on");
+        app.submit(&tx);
+        let port = app.server.expect("API menyala");
+        assert!(port > 0);
+        assert_eq!(crate::api::current().map(|i| i.port), Some(port));
+        // Perintah tidak diteruskan ke worker agent.
+        assert!(app.running.is_none());
+        // /server off: port dilepas.
+        app.set_input("/server off");
+        app.submit(&tx);
+        assert!(app.server.is_none());
+        assert!(crate::api::current().is_none());
     }
 
     #[test]

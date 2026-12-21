@@ -1,6 +1,6 @@
 [package]
 name = "zero"
-version = "0.16.3"
+version = "0.16.4"
 edition = "2021"
 description = "0 - agent pribadi berbasis terminal"
 

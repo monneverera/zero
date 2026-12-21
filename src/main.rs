@@ -31,6 +31,7 @@ const HELP: &str = "zero - agent 0
   --mode <m>                manual | smart | yolo (off hanya lewat /security)
   --profile <nama>          pakai profil tertentu
   --resume <id>             lanjutkan sesi (TUI)
+  --server                  nyalakan API lokal bersama TUI (atau /server on di dalam)
   --no-memory               jangan baca/tulis memori
   --yes                     setujui aksi biasa otomatis (berisiko tetap ditolak)";
 
@@ -41,6 +42,7 @@ async fn main() -> Result<()> {
     let mut mode: Option<String> = None;
     let mut force = false;
     let mut gui = false;
+    let mut server = false;
     let (mut instance, mut project) = (None, None);
     let mut words: Vec<String> = Vec::new();
     while let Some(a) = args.next() {
@@ -51,6 +53,7 @@ async fn main() -> Result<()> {
             "--yes" => yes = true,
             "--force" => force = true,
             "--gui" => gui = true,
+            "--server" => server = true,
             "--instance" => instance = args.next(),
             "--project" => project = args.next(),
             "--no-memory" => no_memory = true,
@@ -250,7 +253,7 @@ async fn main() -> Result<()> {
     if gui {
         bail!("build ini tanpa GUI. Bangun ulang: cargo build --release --features gui");
     }
-    tui::run(agent, rx, home, root, theme).await
+    tui::run(agent, rx, home, root, theme, server).await
 }
 
 fn ask(label: &str, default: &str) -> Result<String> {
