@@ -64,6 +64,8 @@ pub async fn run_with(
     while let Some(event) = rx.recv().await {
         match event {
             Event::Delta(t) => output.push_str(&t),
+            // Chain of thought bukan bagian jawaban; simpan sebagai catatan.
+            Event::Thought(t) => notes.push_str(&format!("· berpikir: {t}\n")),
             Event::Tool(_) if !output.is_empty() && !output.ends_with('\n') => output.push('\n'),
             Event::Notice(t) => notes.push_str(&format!("· {t}\n")),
             Event::Mcp(v) => v.iter().for_each(|t| notes.push_str(&format!("· {t}\n"))),

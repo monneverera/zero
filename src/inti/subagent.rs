@@ -5,11 +5,12 @@ use crate::{
     llm::{Llm, Message},
     permission::safe_edit,
     redact::redact,
+    session::watchdog,
     tools::{self, Tools},
 };
 use futures_util::future::join_all;
 use serde_json::Value;
-use std::{path::PathBuf, sync::Arc};
+use std::{path::{Path, PathBuf}, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
 pub struct Outcome {
@@ -84,6 +85,8 @@ pub struct Ctx<'a> {
     pub llm: Arc<dyn Llm>,
     pub profile_name: &'a str,
     pub profile: &'a Profile,
+    pub home: &'a Path,
+    pub session: &'a str,
     pub tools: &'a Tools,
     pub config: &'a Config,
     pub secrets: &'a [String],
@@ -189,6 +192,17 @@ async fn one(ctx: &Ctx<'_>, task: String, role: Role, steps: usize) -> Outcome {
                 Err(e) => format!("ERROR: argumen rusak: {e}"),
             };
             let short: String = redact(&result, ctx.secrets).chars().take(12_000).collect();
+            if let Err(e) = watchdog(
+                ctx.home,
+                ctx.session,
+                &format!("subagent:{name}"),
+                &redact(&c.function.arguments, ctx.secrets),
+                &short,
+                !short.starts_with("ERROR"),
+            ) {
+                messages.push(Message::tool(&c.id, format!("{short}\nWARN: watchdog gagal menulis log: {e}")));
+                continue;
+            }
             messages.push(Message::tool(&c.id, short));
         }
     }
@@ -224,6 +238,7 @@ mod tests {
         config::Profile,
         llm::{BoxFut, Completion, FunctionCall, LlmError, OnText, ToolCall},
         lsp::Lsp,
+        session::now_ms,
     };
     use std::{collections::BTreeMap, time::Duration};
 
@@ -304,7 +319,7 @@ mod tests {
     }
 
     fn setup() -> (PathBuf, Config, Tools, Arc<Mock>, CancellationToken) {
-        let root = std::env::temp_dir().join(format!("zero-subagent-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("zero-subagent-{}-{}", std::process::id(), now_ms()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let mut config = Config::default();
@@ -315,7 +330,7 @@ mod tests {
     }
 
     fn ctx<'a>(
-        root: &std::path::Path,
+        root: &'a std::path::Path,
         llm: Arc<Mock>,
         config: &'a Config,
         tools: &'a Tools,
@@ -325,6 +340,8 @@ mod tests {
             llm,
             profile_name: "default",
             profile: config.profiles.values().next().unwrap(),
+            home: root,
+            session: "test-session",
             tools,
             config,
             secrets: &[],
@@ -378,6 +395,9 @@ mod tests {
         let seen = mock.seen.lock().unwrap();
         assert!(seen[0].0 > 0, "riset dapat beberapa tool baca");
         assert!(seen[0].1.contains("peneliti"));
+        let event: Value = serde_json::from_str(&std::fs::read_to_string(root.join("audit.jsonl")).unwrap()).unwrap();
+        assert_eq!(event["tool"], "subagent:write_file");
+        assert_eq!(event["level"], "ERROR");
     }
 
     #[tokio::test]

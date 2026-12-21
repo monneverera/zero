@@ -36,6 +36,7 @@ pub async fn headless(config: Config, root: PathBuf, profile: String, task: Stri
                 print!("{t}");
                 std::io::stdout().flush()?;
             }
+            Event::Thought(t) => eprintln!("\n· berpikir: {t}"),
             Event::Tool(t) => println!("\n● {t}"),
             Event::Notice(t) => println!("\n· {t}"),
             Event::Approval { title, risky, reply, .. } => {

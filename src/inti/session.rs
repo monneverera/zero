@@ -61,6 +61,21 @@ impl Session {
         s
     }
 
+    /// Potong riwayat sampai `len` pesan (dipakai regenerate/edit: mulai ulang dari titik itu).
+    /// Judul dikosongkan kalau pesan pertamanya ikut terpotong, supaya judul lama tidak menyesatkan.
+    pub fn truncate(&mut self, len: usize) {
+        let len = len.min(self.messages.len());
+        let first_user_gone = self
+            .messages
+            .iter()
+            .take(len)
+            .all(|m| m.role != "user");
+        self.messages.truncate(len);
+        if first_user_gone {
+            self.title = None;
+        }
+    }
+
     /// (id, pesan pertama), terbaru dulu.
     pub fn list(home: &Path) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = fs::read_dir(home.join("sessions"))
@@ -81,14 +96,73 @@ impl Session {
     }
 }
 
-/// Log audit: satu baris JSON per aksi.
-pub fn audit(home: &Path, session: &str, tool: &str, args: &str, outcome: &str) {
+/// Catat aktivitas tool dan tingkat keparahannya ke log watchdog JSONL.
+pub fn watchdog(home: &Path, session: &str, tool: &str, args: &str, outcome: &str, ok: bool) -> Result<()> {
     let args: String = args.chars().take(500).collect();
+    let outcome: String = outcome.chars().take(2000).collect();
+    let level = if outcome.starts_with("CRITICAL:") || outcome.starts_with("FATAL:") {
+        "CRITICAL"
+    } else if outcome.starts_with("WARN:") {
+        "WARN"
+    } else if !ok || outcome.starts_with("ERROR:") {
+        "ERROR"
+    } else {
+        "INFO"
+    };
     let line = serde_json::json!({
-        "ts_ms": now_ms() as u64, "session": session, "tool": tool, "args": args, "outcome": outcome
+        "ts_ms": now_ms() as u64,
+        "session": session,
+        "event": "tool_call",
+        "level": level,
+        "tool": tool,
+        "args": args,
+        "outcome": outcome
     });
-    let _ = fs::create_dir_all(home);
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(home.join("audit.jsonl")) {
-        let _ = writeln!(f, "{line}");
+    fs::create_dir_all(home)?;
+    let mut file = fs::OpenOptions::new().create(true).append(true).open(home.join("audit.jsonl"))?;
+    writeln!(file, "{line}")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncate_drops_tail_and_stale_title() {
+        use crate::llm::Message;
+        let mut s = Session::default();
+        s.title = Some("judul lama".into());
+        s.messages = vec![
+            Message::new("user", "halo"),
+            Message::new("assistant", "hai"),
+            Message::new("user", "lagi"),
+            Message::new("assistant", "ok"),
+        ];
+        s.truncate(3);
+        assert_eq!(s.messages.len(), 3);
+        assert_eq!(s.title.as_deref(), Some("judul lama"), "pesan user pertama masih ada");
+        s.truncate(0);
+        assert!(s.messages.is_empty());
+        assert_eq!(s.title, None, "judul dibuang saat riwayat kosong");
+        s.truncate(99);
+        assert!(s.messages.is_empty(), "len lebih besar dari isi tidak menambah pesan");
+    }
+
+    #[test]
+    fn watchdog_records_tool_action_and_severity() {
+        let home = std::env::temp_dir().join(format!("zero-watchdog-{}", now_ms()));
+        watchdog(&home, "session-1", "shell", "echo test", "ERROR: gagal", false).unwrap();
+        watchdog(&home, "session-1", "process_start", "serve", "CRITICAL: berhenti", false).unwrap();
+        watchdog(&home, "session-1", "read_file", "src/lib.rs", "dibaca", true).unwrap();
+        watchdog(&home, "session-1", "shell", "echo warn", "WARN: output perlu diperiksa", true).unwrap();
+        let contents = fs::read_to_string(home.join("audit.jsonl")).unwrap();
+        let events: Vec<serde_json::Value> = contents.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        let levels: Vec<_> = events.iter().map(|e| e["level"].as_str().unwrap()).collect();
+        assert_eq!(levels, ["ERROR", "CRITICAL", "INFO", "WARN"]);
+        assert_eq!(events[0]["event"], "tool_call");
+        assert_eq!(events[0]["tool"], "shell");
+        assert_eq!(events[0]["session"], "session-1");
+        fs::remove_dir_all(home).unwrap();
     }
 }

@@ -164,4 +164,12 @@ mod tests {
         assert!(chat.contains("2. Fitur? → a, b, ✎ plus c"), "{chat}");
         assert!(format_for_model(&qs, &[AskA::default()]).contains("tidak menjawab"));
     }
+
+    /// Ketikan yang hanya beda spasi tetap harus sampai ke model apa adanya.
+    #[test]
+    fn keeps_typed_text_verbatim() {
+        let qs = vec![AskQ { question: "Nama?".into(), options: vec![], multi: false }];
+        let s = format_for_model(&qs, &[AskA { picked: vec![], text: "  Budi Santoso  ".into() }]);
+        assert!(s.contains("ketikan user: \"Budi Santoso\""), "{s}");
+    }
 }

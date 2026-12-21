@@ -48,6 +48,8 @@ enum Item {
     Tool(String),
     Output(bool, String),
     Notice(String),
+    /// Chain of thought model; ditampilkan redup, bisa dilipat.
+    Thought(String),
 }
 
 #[derive(Clone)]
@@ -600,6 +602,7 @@ impl App {
                     _ => self.items.push(Item::Assistant(t)),
                 }
             }
+            Event::Thought(t) => self.items.push(Item::Thought(t)),
             Event::Notice(s) => self.items.push(Item::Notice(s)),
             Event::Mcp(v) => self.mcp_info = v,
             Event::Tool(s) => {
@@ -1832,6 +1835,12 @@ fn draw_chat(f: &mut Frame, area: Rect, app: &mut App, pal: &Palette) {
                         ("◈ ", style(pal.notice))
                     };
                     plain_prefixed(&mut built, t, lead, "  ", st, st, width);
+                    prev_was_assistant = false;
+                }
+                Item::Thought(t) => {
+                    // Redup dan menjorok: beda jelas dari jawaban asli.
+                    let st = style(pal.muted).add_modifier(Modifier::ITALIC);
+                    plain_prefixed(&mut built, t, "∴ ", "  │ ", st, st, width);
                     prev_was_assistant = false;
                 }
             }

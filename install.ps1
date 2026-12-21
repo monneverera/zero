@@ -1,16 +1,22 @@
-# Build rilis, pasang zero.exe, tambahkan ke PATH. Pakai -Daemon untuk jalan saat login.
+# Pasang rilis ke Cargo bin. Pakai -Daemon untuk jalan saat login.
 param([switch]$Daemon)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-cargo build --release
-if ($LASTEXITCODE -ne 0) { throw 'build gagal' }
-$dir = Join-Path $env:LOCALAPPDATA 'zero'
-New-Item -ItemType Directory -Force $dir | Out-Null
-Copy-Item target\release\zero.exe $dir -Force
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$dir = Join-Path $cargoHome 'bin'
+cargo install --path . --force
+if ($LASTEXITCODE -ne 0) { throw 'cargo install gagal' }
+$exe = Join-Path $dir 'zero.exe'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "hasil instalasi tidak ditemukan: $exe" }
 $path = [Environment]::GetEnvironmentVariable('Path', 'User')
-if (($path -split ';') -notcontains $dir) {
-  [Environment]::SetEnvironmentVariable('Path', "$path;$dir", 'User')
-  Write-Host "PATH diperbarui, buka terminal baru."
+$localDir = Join-Path $env:LOCALAPPDATA 'zero'
+$entries = @($path -split ';' | Where-Object {
+  $_ -and $_.TrimEnd('\') -ne $dir.TrimEnd('\') -and $_.TrimEnd('\') -ne $localDir.TrimEnd('\')
+})
+$newPath = (@($dir) + $entries) -join ';'
+if ($newPath -ne $path) {
+  [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+  Write-Host "Cargo bin diprioritaskan di PATH. Buka terminal baru, atau restart VS Code."
 }
 if ($Daemon) {
   $link = Join-Path ([Environment]::GetFolderPath('Startup')) 'zero-daemon.lnk'
@@ -22,4 +28,4 @@ if ($Daemon) {
   $s.Save()
   Write-Host "Daemon akan jalan saat login."
 }
-Write-Host "Selesai: $dir\zero.exe"
+Write-Host "Selesai: $exe"

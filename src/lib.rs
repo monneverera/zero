@@ -20,5 +20,5 @@ pub use koding::{checkpoint, git, github, lsp, repomap, snapshot};
 pub use pengetahuan::{assistant, hub, insights, memory, persona, skills};
 pub use ekstensi::{hooks, mcp, plugins};
 pub use kontrol::{browser, computer, iot};
-pub use layanan::{daemon, telegram};
+pub use layanan::{api, daemon, telegram};
 pub use keamanan::{permission, redact, secrets};

@@ -26,7 +26,7 @@ use crate::{
     permission::{is_risky, safe_edit, Mode},
     redact::redact,
     secrets,
-    session::{audit, now_ms, Session},
+    session::{now_ms, watchdog, Session},
     subagent,
     tools::{self, Tools},
 };
@@ -50,7 +50,7 @@ pub enum Answer {
     Reject,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Status {
     pub session: String,
     pub session_title: Option<String>,
@@ -74,6 +74,8 @@ pub struct Status {
 
 pub enum Event {
     Delta(String),
+    /// Chain of thought model (satu pesan utuh setelah stream selesai).
+    Thought(String),
     Notice(String),
     Tool(String),
     ToolResult { ok: bool, preview: String },
@@ -130,6 +132,8 @@ pub struct Agent {
     extras: Extras,
     memory_on: bool,
     plan: bool,
+    /// Tambahan system prompt untuk giliran ini (dari klien, tidak disimpan).
+    extra_prompt: String,
     /// Sesi sudah membaca konten web, jadi tulis memori harus dikonfirmasi.
     web_seen: bool,
     pending_images: Vec<String>,
@@ -148,6 +152,24 @@ fn parse_args(call: &ToolCall) -> Result<Value, String> {
         return Ok(Value::Object(Default::default()));
     }
     serde_json::from_str(raw).map_err(|e| format!("ERROR: argumen bukan JSON valid: {e}"))
+}
+
+fn parse_delegate_job(
+    item: &Value,
+) -> Option<(String, Option<subagent::Role>, Option<usize>, Option<usize>)> {
+    match item {
+        Value::String(task) => Some((task.clone(), None, None, None)),
+        Value::Object(object) => Some((
+            object.get("task").and_then(Value::as_str).unwrap_or("").to_string(),
+            object
+                .get("role")
+                .and_then(Value::as_str)
+                .and_then(subagent::Role::parse),
+            object.get("steps").and_then(Value::as_u64).map(|n| n as usize),
+            object.get("parallel").and_then(Value::as_u64).map(|n| n as usize),
+        )),
+        _ => None,
+    }
 }
 
 /// `@gambar.png` di pesan user dilampirkan sebagai data URL.
@@ -228,6 +250,7 @@ impl Agent {
             extras,
             memory_on,
             plan: false,
+            extra_prompt: String::new(),
             web_seen: false,
             pending_images: Vec::new(),
             mcp: Mcp::default(),
@@ -322,6 +345,11 @@ impl Agent {
 
     pub fn set_mode(&mut self, mode: Mode) {
         self.config.approval = mode;
+    }
+
+    /// System prompt tambahan dari klien untuk giliran ini (mis. format UI engine).
+    pub fn set_extra_prompt(&mut self, text: String) {
+        self.extra_prompt = text;
     }
 
     pub fn into_session(self) -> Session {
@@ -745,6 +773,10 @@ impl Agent {
             prompt.push_str(&format!("\nFolder tambahan (pakai path lengkap): {}", folder.display()));
         }
         prompt.push_str(&persona::prompt(&self.home));
+        if !self.extra_prompt.is_empty() {
+            prompt.push_str("\n\n");
+            prompt.push_str(&self.extra_prompt);
+        }
         prompt.push_str(
             "\nKalau permintaan ambigu dan salah tebak mahal, pakai clarify; kumpulkan semua pertanyaan dalam satu panggilan. Kalau skill yang dipakai ternyata \
              salah atau kurang, tawarkan skill_update.",
@@ -972,6 +1004,10 @@ impl Agent {
             };
             match result {
                 Ok(done) => {
+                    // Chain of thought dikirim utuh setelah stream selesai (bukan per token).
+                    if !done.reasoning.is_empty() {
+                        let _ = self.events.send(Event::Thought(done.reasoning.clone()));
+                    }
                     // Perkiraan 4 karakter per token kalau provider tidak mengirim usage.
                     let usage = done.usage.unwrap_or_else(|| crate::llm::Usage {
                         input: messages.iter().filter_map(|m| m.content.as_ref()).map(|c| c.len() as u64).sum::<u64>() / 4,
@@ -1200,9 +1236,8 @@ impl Agent {
             Ok(q) => q,
             Err(e) => return format!("ERROR: {e}"),
         };
-        if self.unattended {
-            return "ERROR: tidak ada user; pilih asumsi paling aman dan sebutkan".into();
-        }
+        // Lewat API, user tetap ada di ujung kanal Ask (endpoint /answer),
+        // jadi pertanyaan tetap diteruskan walau agent berjalan unattended.
         let (reply, answer) = oneshot::channel();
         self.emit(Event::Ask { questions: questions.clone(), reply });
         let answers = tokio::select! {
@@ -1322,16 +1357,7 @@ impl Agent {
         // Tiap tugas boleh string biasa (peran riset) atau {"task":..., "role":..., "steps":..., "parallel":...}.
         let mut jobs: Vec<(String, subagent::Role, subagent::Limits)> = Vec::new();
         for item in args["tasks"].as_array().into_iter().flatten() {
-            let (task, role, steps, parallel) = match item {
-                Value::String(s) => (s.clone(), None, None, None),
-                Value::Object(o) => (
-                    o["task"].as_str().unwrap_or("").to_string(),
-                    o["role"].as_str().and_then(subagent::Role::parse),
-                    o["steps"].as_u64().map(|n| n as usize),
-                    o["parallel"].as_u64().map(|n| n as usize),
-                ),
-                _ => continue,
-            };
+            let Some((task, role, steps, parallel)) = parse_delegate_job(item) else { continue };
             if task.trim().is_empty() {
                 continue;
             }
@@ -1359,6 +1385,8 @@ impl Agent {
             llm: self.llm.clone(),
             profile_name: &name,
             profile: &profile,
+            home: &self.home,
+            session: &self.session.id,
             tools: &self.tools,
             config: &self.config,
             secrets: &self.known_secrets,
@@ -1371,7 +1399,7 @@ impl Agent {
         out.text
     }
 
-    /// Sensor, tandai web_seen, audit, dan kabari UI. Tidak menyentuh riwayat sesi.
+    /// Sensor, tandai web_seen, catat watchdog, dan kabari UI. Tidak menyentuh riwayat sesi.
     fn record_call(&mut self, call: &ToolCall, result: String) -> (String, bool) {
         let result = redact(&result, &self.known_secrets);
         if extras::is_web(&call.function.name)
@@ -1380,13 +1408,16 @@ impl Agent {
             self.web_seen = true;
         }
         let ok = !result.starts_with("ERROR");
-        audit(
+        if let Err(e) = watchdog(
             &self.home,
             &self.session.id,
             &call.function.name,
             &redact(&call.function.arguments, &self.known_secrets),
-            if ok { "ok" } else { &result },
-        );
+            &result,
+            ok,
+        ) {
+            self.notice(format!("watchdog gagal menulis log: {e}"));
+        }
         if ok {
             match call.function.name.as_str() {
                 "write_file" | "edit_file" => self.unverified = true,
@@ -1428,6 +1459,12 @@ mod tests {
     use super::*;
     use crate::{config::Profile, llm::{BoxFut, FunctionCall, LlmError, OnText}};
     use std::collections::VecDeque;
+
+    #[test]
+    fn delegate_task_without_optional_fields_does_not_panic() {
+        let job = parse_delegate_job(&serde_json::json!({"task": "periksa kode"})).unwrap();
+        assert_eq!(job, ("periksa kode".into(), None, None, None));
+    }
 
     /// Model tiruan: mengeluarkan jawaban yang sudah disiapkan.
     struct Mock(Mutex<VecDeque<Completion>>);
@@ -1492,6 +1529,60 @@ mod tests {
         let (m, root) = run(vec![call("write_file", r#"{"path":"a","content":"b"}"#), done], Answer::Once).await;
         assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "b");
         assert_eq!(m.last().unwrap().content.as_deref(), Some("beres"));
+    }
+
+    /// Clarify lewat API: pertanyaan diteruskan walau unattended, dan stop
+    /// (cancel) saat menunggu jawaban langsung menghentikan giliran.
+    #[tokio::test]
+    async fn clarify_asks_even_unattended_and_cancels() {
+        let root = std::env::temp_dir().join(format!("zero-agent-ask-{}", now_ms()));
+        fs::create_dir_all(&root).unwrap();
+        let mut config = Config { approval: Mode::Manual, ..Config::default() };
+        config_profiles(&mut config);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let ask_seen = std::sync::Arc::new(tokio::sync::Mutex::new(false));
+        let seen = ask_seen.clone();
+        // Penjawab: menandai Ask diterima lalu menahan event (sender reply tetap
+        // hidup, seperti server yang menyimpannya), jadi clarify benar-benar menunggu.
+        tokio::spawn(async move {
+            let mut held: Option<Event> = None;
+            while let Some(e) = rx.recv().await {
+                if let Event::Ask { .. } = e {
+                    *seen.lock().await = true;
+                    held = Some(e);
+                }
+            }
+            drop(held);
+        });
+        let done = Completion { content: "beres".into(), ..Default::default() };
+        let script = vec![call("clarify", r#"{"questions":[{"question":"warna?","options":["merah","biru"],"multi":false}]}"#), done];
+        let llm = Arc::new(Mock(Mutex::new(script.into())));
+        let mut agent = Agent::new(config, llm, root.clone(), root.join("home"), Session::default(), "default".into(), tx);
+        agent.set_unattended();
+        let ctl = Control::default();
+        let cancel = ctl.cancel.clone();
+        let seen2 = ask_seen.clone();
+        tokio::spawn(async move {
+            for _ in 0..100 {
+                if *seen2.lock().await {
+                    cancel.cancel();
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        });
+        let t0 = std::time::Instant::now();
+        let ok = agent.run_turn("tanya dulu".into(), &ctl).await;
+        assert!(t0.elapsed() < std::time::Duration::from_secs(5), "stop harus segera menghentikan giliran");
+        assert!(!ok, "giliran yang dibatalkan bukan giliran sukses");
+        assert!(*ask_seen.lock().await, "pertanyaan clarify harus sampai ke klien");
+    }
+
+    fn config_profiles(config: &mut Config) {
+        config.profiles.insert(
+            "default".into(),
+            toml::from_str("base_url = \"x\"\nmodel = \"m\"").unwrap(),
+        );
     }
 
     fn tool_messages(m: &[Message]) -> Vec<&Message> {

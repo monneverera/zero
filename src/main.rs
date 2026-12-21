@@ -1,6 +1,6 @@
 use anyhow::{bail, Result};
 use std::{io::{self, Write}, path::Path, sync::Arc};
-use zero::{agent::Agent, daemon, mcp, plugins, telegram, config::{self, Config, Profile, SearchConfig, TelegramConfig}, eval, llm::HttpLlm, secrets, session::Session, tui};
+use zero::{agent::Agent, api, daemon, mcp, plugins, telegram, config::{self, Config, Profile, SearchConfig, TelegramConfig}, eval, llm::HttpLlm, secrets, session::Session, tui};
 
 const HELP: &str = "zero - agent 0
 
@@ -11,6 +11,7 @@ const HELP: &str = "zero - agent 0
   zero setup-search         atur pencarian web
   zero setup-telegram       atur bot Telegram
   zero daemon               jadwal, pengingat, API lokal, bot
+  zero api                  API lokal untuk frontend (streaming, sesi, tool)
   zero telegram             bot Telegram saja
   zero iot [init|password]  daftar perangkat / contoh / password MQTT
   zero skills [list|install <folder|url> [--force]|audit <folder>|search <kata>|remove <nama>]
@@ -87,6 +88,7 @@ async fn main() -> Result<()> {
         Some("setup-search") => return setup_search().await,
         Some("setup-telegram") => return setup_telegram(),
         Some("daemon") => return daemon::run(std::env::current_dir()?).await,
+        Some("api") => return api::run(std::env::current_dir()?).await,
         Some("telegram") => return telegram::serve(std::env::current_dir()?, Default::default()).await,
         Some("plugins") => {
             println!("{}", plugins::list(&config::home()?).join("\n"));

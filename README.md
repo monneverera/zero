@@ -27,6 +27,8 @@ Sekarang dibuat langsung di zero (logika CONHEngine), tanpa cua-driver MCP. Liha
 
 Tanpa orang di depan layar (daemon, API, Telegram), aksi yang butuh izin ditolak kecuali ada di `allow` job.
 
+Aktivitas tool dicatat satu per baris di `%USERPROFILE%\.zero\audit.jsonl`, termasuk aksi proses, hasil, dan level `INFO`, `WARN`, `ERROR`, atau `CRITICAL`. Argumen disensor dan detail log dibatasi panjangnya.
+
 ## Baru di T3
 - Memori di `~/.zero/memory/*.md` (bisa diedit manual), `/memory`, `/memory off`, `--no-memory`
 - Skill: `~/.zero/skills/<nama>/SKILL.md`. Perintah kustom: `~/.zero/commands/<nama>.md` (`$ARGUMENTS`)

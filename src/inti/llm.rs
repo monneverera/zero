@@ -81,6 +81,8 @@ pub struct Usage {
 #[derive(Debug, Clone, Default)]
 pub struct Completion {
     pub content: String,
+    /// Chain of thought mentah dari provider (kosong kalau tidak ada).
+    pub reasoning: String,
     pub tool_calls: Vec<ToolCall>,
     pub usage: Option<Usage>,
 }
@@ -118,6 +120,8 @@ struct Partial {
 #[derive(Default)]
 pub struct Accumulator {
     content: String,
+    /// Chain of thought dari provider yang mengirimkannya (reasoning_content / reasoning).
+    pub reasoning: String,
     calls: Vec<Partial>,
     usage: Option<Usage>,
     pub finished: bool,
@@ -156,6 +160,12 @@ impl Accumulator {
     }
 
     fn push_delta(&mut self, delta: &Value) -> Option<String> {
+        // Provider menamai reasoning berbeda-beda; terima keduanya.
+        for k in ["reasoning_content", "reasoning"] {
+            if let Some(r) = delta[k].as_str().filter(|s| !s.is_empty()) {
+                self.reasoning.push_str(r);
+            }
+        }
         for tc in delta["tool_calls"].as_array().into_iter().flatten() {
             let index = tc["index"].as_u64();
             let id = tc["id"].as_str().unwrap_or("");
@@ -204,7 +214,7 @@ impl Accumulator {
                 extra_content: c.extra,
             })
             .collect();
-        Completion { content: self.content, tool_calls, usage: self.usage }
+        Completion { content: self.content, reasoning: self.reasoning, tool_calls, usage: self.usage }
     }
 }
 
@@ -347,6 +357,24 @@ mod tests {
         let c = a.finish();
         assert_eq!(c.content, "ok");
         assert_eq!(c.tool_calls[0].function.arguments, r#"{"path":"a"}"#);
+    }
+
+    #[test]
+    fn collects_reasoning_from_either_field() {
+        let mut a = Accumulator::default();
+        let lines = [
+            r#"data: {"choices":[{"delta":{"reasoning_content":"pikir "}}]}"#,
+            r#"data: {"choices":[{"delta":{"reasoning":"lagi"}}]}"#,
+            r#"data: {"choices":[{"delta":{"content":"jawab"}}]}"#,
+            "data: [DONE]",
+        ];
+        for l in lines {
+            a.push_line(l).unwrap();
+        }
+        let c = a.finish();
+        // Reasoning diakumulasi terpisah dari jawaban, jadi tidak bocor ke content.
+        assert_eq!(c.reasoning, "pikir lagi");
+        assert_eq!(c.content, "jawab");
     }
 }
 
