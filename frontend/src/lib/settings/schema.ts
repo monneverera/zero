@@ -146,48 +146,59 @@ const GROUPS: SettingGroup[] = [
 
 /* ---- Loader: style + kustomisasi penuh (semua opsi dari loader.ts) ---- */
 const LD_STYLES: Record<string, string> = {
-  'Titik': 'dots', 'Orbit': 'orbit', 'Gelombang': 'wave', 'Denyut': 'pulse',
-  'Equalizer': 'bars', 'Kilau': 'sparkle', 'Cincin': 'ring', 'Mengetik': 'typing',
-  'Kubus 3D': 'cube', 'Koin 3D': 'coin', 'Helix 3D': 'helix', 'Giro 3D': 'gyro',
+  'Titik': 'dots', 'Denyut': 'pulse', 'Equalizer': 'bars', 'Orbit': 'orbit',
+  'Busur': 'arc', 'Gumpalan': 'blob', 'Kilau teks': 'shimmer', 'Jatuh': 'drop',
+  'Garis': 'lines', 'Grid': 'grid',
+  'Kubus 3D': 'cube', 'Bola 3D': 'orb', 'Simpul 3D': 'knot', 'Giro 3D': 'gyro',
+  'Heliks 3D': 'helix', 'Kristal 3D': 'crystal', 'Gelombang 3D': 'wavegrid',
+  'Pusaran 3D': 'vortex', 'Donat 3D': 'donut',
 };
-const LD_AXES: Record<string, string> = { 'Putar (Y)': 'y', 'Jungkir (X)': 'x', 'Miring (XY)': 'xy' };
 const LD_GROUPS: SettingGroup[] = [
   { title: 'Loader: style', open: true, items: [
     { key: 'ldstyle', label: 'Style', type: 'select', opts: LD_STYLES, val: 'Titik', view: true, apply: v => { LD.style = v as LoaderOptions['style']; } },
     { key: 'ldlabel', label: 'Teks pendamping', type: 'select', opts: { 'Tanpa teks': '', 'Menyusun…': 'Menyusun…', 'Berpikir…': 'Berpikir…', 'Sebentar…': 'Sebentar…' }, val: 'Tanpa teks', view: true, apply: v => { LD.label = String(v); } },
-    { key: 'ldcount', label: 'Jumlah elemen', type: 'range', min: 2, max: 12, step: 1, val: 3, unit: '', apply: v => { LD.count = +v; } },
-  ]},
-  { title: 'Loader: bentuk', items: [
-    { key: 'ldweight', label: 'Tebal elemen', type: 'range', min: 2, max: 16, step: 1, val: 6, unit: 'px', apply: v => { LD.weight = +v; } },
-    { key: 'ldgap', label: 'Jarak elemen', type: 'range', min: 0, max: 20, step: 1, val: 5, unit: 'px', apply: v => { LD.gap = +v; } },
-    { key: 'ldscale', label: 'Ukuran', type: 'range', min: .5, max: 2.5, step: .1, val: 1, unit: '×', apply: v => { LD.scale = +v; } },
-    { key: 'ldop', label: 'Opasitas', type: 'range', min: .1, max: 1, step: .05, val: 1, unit: '', apply: v => { LD.opacity = +v; } },
-    { key: 'ldtilt', label: 'Miring', type: 'range', min: -90, max: 90, step: 5, val: 0, unit: '°', apply: v => { LD.tilt = +v; } },
+    { key: 'ldsize', label: 'Ukuran', type: 'range', min: 12, max: 120, step: 1, val: 36, unit: 'px', apply: v => { LD.size = +v; } },
+    { key: 'ldcount', label: 'Jumlah elemen', type: 'range', min: 1, max: 12, step: 1, val: 3, unit: '', apply: v => { LD.count = +v; } },
+    { key: 'ldgap', label: 'Jarak elemen', type: 'range', min: 0, max: 30, step: 1, val: 6, unit: 'px', apply: v => { LD.gap = +v; } },
+    { key: 'ldthick', label: 'Ketebalan', type: 'range', min: 1, max: 24, step: 1, val: 4, unit: 'px', apply: v => { LD.thickness = +v; } },
+    { key: 'ldspread', label: 'Amplitudo', type: 'range', min: .2, max: 2, step: .05, val: 1, unit: '×', apply: v => { LD.spread = +v; } },
   ]},
   { title: 'Loader: waktu & warna', items: [
-    { key: 'ldspeed', label: 'Kecepatan', type: 'range', min: 300, max: 3000, step: 50, val: 1200, unit: 'ms', apply: v => { LD.speed = +v; } },
+    { key: 'ldspeed', label: 'Durasi siklus', type: 'range', min: 200, max: 6000, step: 50, val: 900, unit: 'ms', apply: v => { LD.speed = +v; } },
     { key: 'ldcolor', label: 'Warna utama', type: 'color', val: '#10a37f', apply: v => { LD.color = String(v); } },
     { key: 'ldcolor2', label: 'Warna aksen', type: 'color', val: '#7aa2ff', apply: v => { LD.color2 = String(v); } },
+    { key: 'ldglow', label: 'Glow', type: 'range', min: 0, max: 30, step: 1, val: 0, unit: 'px', apply: v => { LD.glow = +v; } },
+    { key: 'ldblur', label: 'Blur', type: 'range', min: 0, max: 12, step: .5, val: 0, unit: 'px', apply: v => { LD.blur = +v; } },
   ]},
-  { title: 'Loader 3D', items: [
-    { key: 'ldaxis', label: 'Sumbu putar', type: 'select', opts: LD_AXES, val: 'Putar (Y)', view: true, apply: v => { LD.axis = v as LoaderOptions['axis']; } },
-    { key: 'ldpersp', label: 'Perspektif', type: 'range', min: 80, max: 900, step: 10, val: 240, unit: 'px', apply: v => { LD.persp = +v; } },
-    { key: 'lddepth', label: 'Kedalaman', type: 'range', min: 6, max: 60, step: 1, val: 16, unit: 'px', apply: v => { LD.depth = +v; } },
+  { title: 'Loader 3D: bahan & cahaya', items: [
+    { key: 'ldshading', label: 'Bahan', type: 'select', opts: { Solid: 'solid', Toon: 'toon', Kaca: 'glass', Neon: 'neon', 'Kawat': 'wire' }, val: 'Solid', apply: v => { LD.shading = v as LoaderOptions['shading']; } },
+    { key: 'ldwire', label: 'Overlay wireframe', type: 'check', val: false, apply: v => { LD.wireframe = !!v; } },
+    { key: 'ldspec', label: 'Kilap (specular)', type: 'range', min: 0, max: 2, step: .05, val: .6, unit: '', apply: v => { LD.specular = +v; } },
+    { key: 'ldrim', label: 'Rim light', type: 'range', min: 0, max: 2, step: .05, val: .6, unit: '', apply: v => { LD.rim = +v; } },
+  ]},
+  { title: 'Loader 3D: rotasi & kamera', items: [
+    { key: 'ldrotx', label: 'Putar sumbu X', type: 'range', min: -3, max: 3, step: .1, val: 0, unit: '×', apply: v => { LD.rotX = +v; } },
+    { key: 'ldroty', label: 'Putar sumbu Y', type: 'range', min: -3, max: 3, step: .1, val: 1, unit: '×', apply: v => { LD.rotY = +v; } },
+    { key: 'ldtiltx', label: 'Miring X', type: 'range', min: -90, max: 90, step: 1, val: 15, unit: '°', apply: v => { LD.tiltX = +v; } },
+    { key: 'ldtiltY', label: 'Miring Y', type: 'range', min: -90, max: 90, step: 1, val: 0, unit: '°', apply: v => { LD.tiltY = +v; } },
+    { key: 'ldparallax', label: 'Ikuti pointer', type: 'check', val: false, apply: v => { LD.parallax = !!v; } },
+    { key: 'ldfov', label: 'Perspektif (FOV)', type: 'range', min: 15, max: 90, step: 1, val: 38, unit: '°', apply: v => { LD.fov = +v; } },
+    { key: 'ldzoom', label: 'Zoom', type: 'range', min: .4, max: 1.6, step: .05, val: 1, unit: '×', apply: v => { LD.zoom = +v; } },
   ]},
 ];
 
 /** Preset loader siap pakai. */
 const LD_PRESETS: Record<string, Partial<LoaderOptions>> = {
   dasar: {},
-  orbitCepat: { style: 'orbit', speed: 700, weight: 8, tilt: 0, color: '#7aa2ff' },
-  gelombangLembut: { style: 'wave', count: 6, speed: 1600, gap: 3, weight: 5, opacity: .8 },
-  kilauUngu: { style: 'sparkle', count: 5, speed: 900, color: '#c084fc', color2: '#f0abfc', gap: 8 },
-  cincinTipis: { style: 'ring', weight: 3, speed: 900, tilt: 20, color: '#f472b6', color2: '#fbbf24' },
-  mengetikBesar: { style: 'typing', weight: 10, gap: 7, speed: 1000, label: 'Berpikir…' },
-  kubusNeon: { style: 'cube', depth: 22, persp: 200, speed: 2200, color: '#22d3ee', color2: '#a78bfa', weight: 4, axis: 'xy' },
-  koinEmas: { style: 'coin', depth: 20, persp: 300, speed: 1100, color: '#fbbf24', color2: '#f59e0b', axis: 'y' },
-  helixMiring: { style: 'helix', count: 8, depth: 24, persp: 400, speed: 1600, color: '#34d399', color2: '#60a5fa', axis: 'xy' },
-  giroCepat: { style: 'gyro', depth: 20, speed: 900, color: '#f472b6', color2: '#818cf8', axis: 'xy' },
+  orbitCepat: { style: 'orbit', speed: 700, thickness: 8, color: '#7aa2ff' },
+  gumpalanLembut: { style: 'blob', count: 2, speed: 4200, gap: 3, color: '#c084fc', color2: '#f0abfc' },
+  teksKilau: { style: 'shimmer', label: 'Berpikir', speed: 1800 },
+  jatuhBesar: { style: 'drop', label: 'Menyusun', size: 64, speed: 1900 },
+  garisTipis: { style: 'lines', count: 3, thickness: 8, speed: 1500 },
+  kubusNeon: { style: 'cube', shading: 'neon', speed: 2200, color: '#22d3ee', color2: '#a78bfa', tiltX: 20 },
+  bolaKaca: { style: 'orb', shading: 'glass', speed: 5200, color: '#34d399', color2: '#60a5fa' },
+  kristal: { style: 'crystal', shading: 'glass', speed: 4600, color: '#f472b6', color2: '#818cf8' },
+  pusaran: { style: 'vortex', speed: 4200, color: '#fbbf24', color2: '#f59e0b' },
 };
 
 const PRESETS: Record<string, Record<string, SettingValue>> = {
@@ -449,13 +460,14 @@ const LD_DEFAULTS: LoaderOptions = { ...LD };
 function syncLoaderControls(o: LoaderOptions): void {
   const labelOpts = controls.ldlabel?.item.opts || {};
   const byKey: Record<string, SettingValue> = {
-    ldcount: o.count, ldweight: o.weight, ldgap: o.gap, ldscale: o.scale, ldop: o.opacity,
-    ldtilt: o.tilt, ldspeed: o.speed,
+    ldsize: o.size, ldcount: o.count, ldgap: o.gap, ldthick: o.thickness, ldspread: o.spread,
+    ldspeed: o.speed, ldglow: o.glow, ldblur: o.blur,
     ldcolor: o.color || '#10a37f', ldcolor2: o.color2 || '#7aa2ff',
     ldstyle: Object.keys(LD_STYLES).find(k => LD_STYLES[k] === o.style) || 'Titik',
     ldlabel: Object.keys(labelOpts).find(k => labelOpts[k] === o.label) || 'Tanpa teks',
-    ldaxis: Object.keys(LD_AXES).find(k => LD_AXES[k] === o.axis) || 'Putar (Y)',
-    ldpersp: o.persp, lddepth: o.depth,
+    ldshading: o.shading || 'solid', ldwire: o.wireframe, ldspec: o.specular, ldrim: o.rim,
+    ldrotx: o.rotX, ldroty: o.rotY, ldtiltx: o.tiltX, ldtiltY: o.tiltY, ldparallax: o.parallax,
+    ldfov: o.fov, ldzoom: o.zoom,
   };
   Object.keys(byKey).forEach(k => controls[k]?.set(byKey[k]));
   LD.color = o.color;

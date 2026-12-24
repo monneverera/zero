@@ -27,7 +27,7 @@ let katexP: Promise<typeof import('katex')> | null = null;
  * bisa memuat ulang. Tidak pernah melempar sinkron - pemanggil cukup
  * menampilkan rumus sebagai teks TeX.
  */
-export function loadKatex(): Promise<any> {
+export function loadKatex(): Promise<typeof import('katex')> {
   if (katexP) return katexP;
   const p: Promise<typeof import('katex')> = import('katex').catch((e: unknown) => {
     katexP = null;
@@ -56,7 +56,7 @@ async function renderAll(els: NodeListOf<MathEl>): Promise<void> {
   let K: typeof import('katex');
   try {
     K = await loadKatex();
-  } catch (e) {
+  } catch {
     return; // gagal/offline: rumus tetap tampil sebagai teks TeX
   }
   els.forEach((el: MathEl): void => {
@@ -64,7 +64,7 @@ async function renderAll(els: NodeListOf<MathEl>): Promise<void> {
     try {
       K.render(tex, el, { displayMode: !!el.dataset.display, throwOnError: false });
       el.classList.add('rendered');
-    } catch (e) {
+    } catch {
       el.textContent = tex; // gagal render: tampilkan teks mentah
     }
   });
