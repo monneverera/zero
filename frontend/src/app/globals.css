@@ -1,4 +1,4 @@
-  /* =====================================================
+﻿  /* =====================================================
      TEMA
      ===================================================== */
   :root {
@@ -346,7 +346,7 @@
   .ui-acc details { border: 1px solid var(--border); border-radius: calc(var(--ui-r) - 4px); background: var(--surface); padding: 0 14px; }
   .ui-acc summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; font-weight: 600; padding: 12px 0; }
   .ui-acc summary::-webkit-details-marker { display: none; }
-  .ui-acc summary::after { content: "＋"; color: var(--muted); } .ui-acc details[open] summary::after { content: "－"; }
+  .ui-acc summary::after { content: "ï¼‹"; color: var(--muted); } .ui-acc details[open] summary::after { content: "ï¼"; }
   .ui-acc .body { padding: 0 0 12px; }
 
   .ui-btns { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -917,7 +917,7 @@
   details.grp-d { border-bottom: 1px solid var(--border); padding: 4px 0 8px; }
   details.grp-d summary { cursor: pointer; list-style: none; padding: 12px 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
   details.grp-d summary::-webkit-details-marker { display: none; }
-  details.grp-d summary::after { content: "＋"; } details.grp-d[open] summary::after { content: "－"; }
+  details.grp-d summary::after { content: "ï¼‹"; } details.grp-d[open] summary::after { content: "ï¼"; }
   .row { display: grid; grid-template-columns: minmax(110px, 170px) 1fr 60px; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); padding: 5px 0; }
   .row.wide { grid-template-columns: minmax(110px, 170px) 1fr; }
   .row output { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
