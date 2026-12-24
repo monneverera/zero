@@ -8,8 +8,8 @@ import { answerApproval, answerAsk, deleteZeroSession, listZeroSessions, rewindS
 import { MDView } from '../markdown/md-view';
 import { MD } from '../markdown/helpers';
 import { loader } from '../loader';
-import { UI, UI_PROMPT } from '../uiEngine/uiEngine';
-import { controls } from '../settings/schema';
+import { UI, UI_PROMPT, fmtClock, fmtNum, pad2 } from '../uiEngine/uiEngine';
+import { calcEval, calcFmt } from '../calc';
 
 /** Satu lampiran berkas di composer. */
 type Attachment = File;
@@ -673,7 +673,7 @@ export function initChat(shell: ShellHooks): ChatApi {
     const view = new MDView(textEl, scroller);
     // Loader selama belum ada token (style & opsi dari Pengaturan > Loader).
     const spin = loader();
-    textEl.appendChild(spin);
+    textEl.appendChild(spin.el);
     let buf = '';
     let first = true;
     ctrl = new AbortController();
@@ -695,7 +695,7 @@ export function initChat(shell: ShellHooks): ChatApi {
           case 'text': {
             const t = String(ev.data.text ?? '');
             if (!t) break;
-            if (first) { first = false; spin.remove(); }
+            if (first) { first = false; spin.destroy(); }
             buf += t;
             view.set(buf);
             break;
@@ -714,7 +714,7 @@ export function initChat(shell: ShellHooks): ChatApi {
             break;
           case 'approval': {
             fixed(msgEl);
-            await askApproval(msgEl, sid, ev.data as { id: string; title: string; detail: string });
+            await askApproval(msgEl, sid, ev.data as { id: string; title: string; detail: string; risky?: boolean });
             // Stop ditekan saat kartu menunggu: jangan lanjut ke kartu/stream berikutnya.
             if (ctrl?.signal.aborted) return buf;
             break;
@@ -732,7 +732,7 @@ export function initChat(shell: ShellHooks): ChatApi {
       if (e instanceof DOMException && e.name === 'AbortError') toast('Dihentikan');
       else toast((e as Error)?.message || 'Stream terputus');
     } finally {
-      spin.remove();
+      spin.destroy();
       if (!buf) {
         const note = document.createElement('p');
         note.className = 'ai-meta';
@@ -759,7 +759,7 @@ export function initChat(shell: ShellHooks): ChatApi {
    * persetujuan yang menunggu, selain itu tetap tertutup.
    */
   function proc(msgEl: HTMLElement): HTMLElement {
-    let body = $<HTMLElement>('.ai-body', msgEl)!;
+    const body = $<HTMLElement>('.ai-body', msgEl)!;
     let det = $<HTMLElement>('.ai-steps', body);
     if (det) return $<HTMLElement>('.steps', det)!;
     det = document.createElement('details');
@@ -821,29 +821,43 @@ export function initChat(shell: ShellHooks): ChatApi {
     w.done();
   }
 
-  /** Tool minta izin: kartu dengan tombol ya/tidak, di dalam blok Proses. */
-  function askApproval(msgEl: HTMLElement, sid: string, a: { id: string; title: string; detail: string }): Promise<void> {
+  /**
+   * Tool minta izin: popup di atas composer (sama seperti clarify), jadi tetap
+   * terlihat walau blok Proses dilipat. Ringkasan jawaban dicatat di blok Proses.
+   */
+  function askApproval(msgEl: HTMLElement, sid: string, a: { id: string; title: string; detail: string; risky?: boolean }): Promise<void> {
     return new Promise(done => {
-      const box = document.createElement('div');
+      const box = askPop;
       cardWaiter = {
         done,
         close: () => {
           box.querySelectorAll<HTMLButtonElement>('button, input').forEach(x => { x.disabled = true; });
+          box.hidden = true;
+          box.textContent = '';
           const st = document.createElement('div');
           st.className = 'step step-notice';
           st.textContent = '✓ Dihentikan: tidak ada jawaban dikirim';
-          box.replaceWith(st);
+          proc(msgEl).appendChild(st);
+          procCount(msgEl);
         },
       };
-      box.className = 'card-in';
-      box.innerHTML = `<div class="ai-text"><b>Izin menjalankan tool</b><pre></pre></div>
-        <div class="ai-actions">
-          <button type="button" data-d="once">Izinkan sekali</button>
-          <button type="button" data-d="always">Selalu izinkan</button>
-          <button type="button" data-d="reject">Tolak</button>
-        </div>`;
-      $<HTMLElement>('pre', box)!.textContent = a.title + (a.detail ? '\n\n' + a.detail : '');
-      box.querySelectorAll<HTMLButtonElement>('button').forEach(b => {
+      box.textContent = '';
+      box.hidden = false;
+
+      // Judul + peringatan (kalau tool berisiko) + detail perintah/kode.
+      const head = document.createElement('div');
+      head.className = 'ask-stage approve' + (a.risky ? ' risky' : '');
+      head.innerHTML = `<b class="ask-title">Izin menjalankan tool</b><pre class="approve-detail"></pre>`;
+      $<HTMLElement>('.ask-title', head)!.textContent = a.risky ? '⚠ Izin menjalankan tool berisiko' : 'Izin menjalankan tool';
+      $<HTMLPreElement>('.approve-detail', head)!.textContent = a.title + (a.detail ? '\n\n' + a.detail : '');
+      box.appendChild(head);
+
+      const nav = document.createElement('div');
+      nav.className = 'ask-nav approve-nav';
+      nav.innerHTML = `<button type="button" data-d="reject">Tolak</button><button type="button" class="appr-always" data-d="always">Selalu izinkan</button><button type="button" class="appr-once" data-d="once">Izinkan sekali</button>`;
+      box.appendChild(nav);
+
+      nav.querySelectorAll<HTMLButtonElement>('button').forEach(b => {
         b.onclick = async () => {
           cardWaiter = null;
           box.querySelectorAll<HTMLButtonElement>('button').forEach(x => (x.disabled = true));
@@ -855,19 +869,17 @@ export function initChat(shell: ShellHooks): ChatApi {
           } catch {
             toast('Gagal menjawab persetujuan');
           }
-          // Kartu diganti status ringkas: riwayatnya tetap terlihat tanpa tombol mati.
+          box.hidden = true;
+          box.textContent = '';
+          // Ringkasan tetap tercatat di blok Proses supaya riwayatnya terlihat.
           const st = document.createElement('div');
           st.className = 'step step-notice';
           st.textContent = `✓ ${label}: ${a.title}`;
-          box.replaceWith(st);
+          proc(msgEl).appendChild(st);
+          procCount(msgEl);
           done();
         };
       });
-      // Di paling atas daftar langkah supaya tombolnya langsung terlihat.
-      const steps = proc(msgEl);
-      steps.prepend(box);
-      procCount(msgEl);
-      scroller.scrollTop = scroller.scrollHeight;
     });
   }
 
@@ -1332,6 +1344,77 @@ export function initChat(shell: ShellHooks): ChatApi {
     if (UI.autoSend || force) sendMessage(); else input.focus();
   }
 
+  /* ---- UI engine v2: kalkulator, timer, hitung mundur, checklist, tabel ---- */
+  function calcUpdate(box: HTMLElement): void {
+    const vars: Record<string, number> = {};
+    box.querySelectorAll<HTMLInputElement>('[data-var]').forEach(inp => {
+      const v = parseFloat(inp.value);
+      const x = Number.isFinite(v) ? v : 0;
+      vars[inp.dataset.var ?? ''] = x;
+      const o = inp.previousElementSibling?.querySelector('output');
+      if (o) o.textContent = fmtNum(x) + (inp.dataset.unit ? ' ' + inp.dataset.unit : '');
+    });
+    box.querySelectorAll<HTMLElement>('.ui-co').forEach(co => {
+      let r: number;
+      try { r = calcEval(co.dataset.expr, vars); } catch { r = NaN; }
+      const b = co.querySelector('b');
+      if (b) b.textContent = calcFmt(r, { format: co.dataset.fmt, decimals: co.dataset.dec, prefix: co.dataset.prefix, unit: co.dataset.unit });
+    });
+  }
+
+  function timerPaint(el: HTMLElement, left: number): void {
+    const tt = el.querySelector('.tt'), bar = el.querySelector<HTMLElement>('.tmb'), total = +(el.dataset.total ?? 1);
+    if (tt) tt.textContent = fmtClock(left);
+    if (bar) bar.style.width = Math.max(0, Math.min(100, (left / total) * 100)).toFixed(1) + '%';
+  }
+
+  function timerStop(el: HTMLElement, left: number, finished: boolean): void {
+    el.classList.remove('run');
+    delete el.dataset.end;
+    el.dataset.left = String(Math.max(0, left));
+    const b = el.querySelector<HTMLElement>('[data-val=toggle]');
+    if (b) b.textContent = finished ? 'Mulai lagi' : 'Lanjut';
+    timerPaint(el, Math.max(0, left));
+    if (finished) {
+      el.classList.add('fin');
+      el.dataset.left = el.dataset.total;
+      toast('Timer selesai');
+    }
+  }
+
+  function uiTick(): void {
+    const now = Date.now();
+    thread.querySelectorAll<HTMLElement>('.ui-cd:not(.over)').forEach(el => {
+      const ms = +(el.dataset.to ?? 0) - now;
+      const cg = el.querySelector('.cg');
+      if (ms <= 0) {
+        el.classList.add('over');
+        if (cg) cg.innerHTML = `<div class="cdone">${esc(el.dataset.done || '')}</div>`;
+        return;
+      }
+      const s = Math.floor(ms / 1000);
+      const set = (u: string, v: string): void => {
+        const b = el.querySelector(`[data-u="${u}"]`);
+        if (b && b.textContent !== v) b.textContent = v;
+      };
+      set('d', String(Math.floor(s / 86400)));
+      set('h', pad2(Math.floor((s % 86400) / 3600)));
+      set('m', pad2(Math.floor((s % 3600) / 60)));
+      set('s', pad2(s % 60));
+    });
+    thread.querySelectorAll<HTMLElement>('.ui-tm.run').forEach(el => {
+      const left = (+(el.dataset.end ?? 0) - now) / 1000;
+      if (left <= 0) timerStop(el, 0, true); else timerPaint(el, left);
+    });
+  }
+
+  window.setInterval(uiTick, 1000);
+  // Setiap blok ui baru masuk, gambar ulang timer/countdown sekali.
+  let tickQ = 0;
+  new MutationObserver(() => {
+    if (!tickQ) tickQ = requestAnimationFrame(() => { tickQ = 0; uiTick(); });
+  }).observe(thread, { childList: true, subtree: true });
+
   thread.addEventListener('click', e => {
     const target = e.target as Element;
     const tab = target.closest<HTMLElement>('.ui-tab');
@@ -1349,6 +1432,80 @@ export function initChat(shell: ShellHooks): ChatApi {
     else if (act === 'fill') { input.value = val; autosize(); sync(); input.focus(); }
     else if (act === 'copy') navigator.clipboard.writeText(val).then(() => toast('Tersalin')).catch(() => toast('Gagal menyalin'));
     else if (act === 'open') { if (val && val !== '#') window.open(val, '_blank', 'noopener,noreferrer'); }
+    else if (act === 'download') {
+      // Simpan teks jadi berkas (CSV diberi BOM supaya Excel mengenali UTF-8).
+      const name = (el.dataset.name || 'berkas.txt').replace(/[^\w.-]/g, '_').slice(0, 80) || 'berkas.txt';
+      const url = URL.createObjectURL(new Blob([/\.csv$/i.test(name) ? '\ufeff' + val : val], { type: 'text/plain;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+    else if (act === 'sort') {
+      // Urutkan baris tabel: angka bila semua sel kolom itu numerik, selain itu bandingkan teks.
+      const tb = el.closest('table');
+      const tbody = tb?.tBodies[0];
+      if (!tb || !tbody) return;
+      const c = +(el.dataset.c ?? 0);
+      const dir = el.dataset.dir === 'asc' ? 'desc' : 'asc';
+      tb.querySelectorAll<HTMLElement>('.ui-sort').forEach(b => { b.dataset.dir = ''; });
+      el.dataset.dir = dir;
+      const rows = [...tbody.rows];
+      const numCol = rows.length > 0 && rows.every(r => r.cells[c]?.classList.contains('num'));
+      const v = (r: HTMLTableRowElement): string => r.cells[c]?.dataset.v || '';
+      rows.sort((a, b) => {
+        const x = v(a), y = v(b);
+        const d = numCol ? (+x || 0) - (+y || 0) : x.localeCompare(y, 'id');
+        return dir === 'asc' ? d : -d;
+      });
+      rows.forEach(r => tbody.appendChild(r));
+    }
+    else if (act === 'tm') {
+      const box = el.closest<HTMLElement>('.ui-tm');
+      if (!box) return;
+      if (val === 'reset') {
+        box.classList.remove('run', 'fin');
+        delete box.dataset.end;
+        box.dataset.left = box.dataset.total;
+        const t = box.querySelector<HTMLElement>('[data-val=toggle]');
+        if (t) t.textContent = 'Mulai';
+        timerPaint(box, +(box.dataset.total ?? 0));
+      } else if (box.classList.contains('run')) {
+        timerStop(box, (+(box.dataset.end ?? 0) - Date.now()) / 1000, false);
+      } else {
+        box.classList.remove('fin');
+        box.dataset.end = String(Date.now() + +(box.dataset.left ?? 0) * 1000);
+        box.classList.add('run');
+        const t = box.querySelector<HTMLElement>('[data-val=toggle]');
+        if (t) t.textContent = 'Jeda';
+      }
+    }
+    else if (act === 'ckl') {
+      // Kirim ringkasan checklist: {done} dan {todo} diganti label item.
+      const box = el.closest('.ui-ckl');
+      if (!box) return;
+      const d: string[] = [], t: string[] = [];
+      box.querySelectorAll<HTMLInputElement>('.ui-ck input').forEach(x => (x.checked ? d : t).push(x.dataset.l ?? ''));
+      uiSend((val || 'Selesai: {done}. Belum: {todo}.').replace(/\{done\}/g, d.join(', ') || '-').replace(/\{todo\}/g, t.join(', ') || '-'), true);
+    }
+    else if (act === 'toggle') {
+      if (el.closest('.ui-choice.done')) return;
+      el.classList.toggle('sel');
+      el.setAttribute('aria-pressed', String(el.classList.contains('sel')));
+    }
+    else if (act === 'multi') {
+      const box = el.closest<HTMLElement>('.ui-choice');
+      if (!box || box.classList.contains('done')) return;
+      if (streaming) { toast('Tunggu jawaban selesai'); return; }
+      const sel = [...box.querySelectorAll<HTMLElement>('.ui-opt.sel')].map(b => b.dataset.val ?? '');
+      if (!sel.length) { toast('Pilih minimal satu'); return; }
+      box.classList.add('done');
+      box.querySelectorAll<HTMLButtonElement>('.ui-opt, .ui-btn').forEach(b => { b.disabled = true; });
+      uiSend((box.dataset.prefix ? box.dataset.prefix + ' ' : '') + sel.join(', '), true);
+    }
     else if (act === 'pick') {
       const box = el.closest<HTMLElement>('.ui-choice');
       if (!box || box.classList.contains('done')) return;
@@ -1373,6 +1530,26 @@ export function initChat(shell: ShellHooks): ChatApi {
       const o = r.parentElement?.querySelector('output');
       if (o) o.textContent = r.value;
     }
+    const calc = r.closest?.<HTMLElement>('.ui-calc');
+    if (calc) calcUpdate(calc);
+    // Cari di tabel: sembunyikan baris yang tidak memuat kata kunci.
+    if (r.classList?.contains('ui-tsearch')) {
+      const q = r.value.trim().toLowerCase();
+      r.closest('.ui-tblw')?.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach(tr => {
+        tr.hidden = !!q && !tr.textContent?.toLowerCase().includes(q);
+      });
+    }
+  });
+
+  thread.addEventListener('change', e => {
+    const box = (e.target as Element).closest?.('.ui-ckl');
+    if (!box) return;
+    // Progres checklist: isi bar dan hitungan selesai/total.
+    const all = box.querySelectorAll('.ui-ck input'), on = box.querySelectorAll('.ui-ck input:checked');
+    const bar = box.querySelector<HTMLElement>('.ckb');
+    if (bar) bar.style.width = (all.length ? (on.length / all.length) * 100 : 0).toFixed(0) + '%';
+    const cnt = box.querySelector('.ckc');
+    if (cnt) cnt.textContent = on.length + '/' + all.length;
   });
 
   thread.addEventListener('submit', e => {
@@ -1386,10 +1563,10 @@ export function initChat(shell: ShellHooks): ChatApi {
     f.querySelectorAll<HTMLElement>('.ui-f').forEach(w => {
       const name = w.dataset.name;
       if (!name) return;
-      const cb = w.querySelector<HTMLInputElement>('input[type=checkbox]');
-      const v = cb ? (cb.checked ? 'ya' : 'tidak') : String(fd.get(name) ?? '').trim();
+      const cb = w.dataset.multi ? null : w.querySelector<HTMLInputElement>('input[type=checkbox]');
+      const v = cb ? (cb.checked ? 'ya' : 'tidak') : w.dataset.multi ? fd.getAll(name).join(', ') : String(fd.get(name) ?? '').trim();
       vals[name] = v;
-      lines.push(w.dataset.label + ': ' + (v || '-'));
+      lines.push((w.dataset.label || name) + ': ' + (v || '-'));
     });
     const tpl = f.dataset.template;
     const msg = tpl

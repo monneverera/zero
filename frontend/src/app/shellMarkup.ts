@@ -11,7 +11,7 @@ export const SHELL_MARKUP = `<!-- HEADER (transparan) -->
 
 <!-- SATU tombol sidebar: menempel di layar, ikonnya berganti sesuai keadaan.
      Saat panel terbuka tombolnya duduk di header panel; saat tertutup di tepi layar. -->
-<button class="iconbtn flat sb-toggle" id="sidebarBtn" aria-label="Tutup panel samping" aria-controls="sidebar" aria-expanded="true">
+<button class="iconbtn flat sb-toggle" data-glass id="sidebarBtn" aria-label="Tutup panel samping" aria-controls="sidebar" aria-expanded="true">
   <svg class="i i-menu" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
   <svg class="i i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
 </button>
@@ -76,7 +76,7 @@ export const SHELL_MARKUP = `<!-- HEADER (transparan) -->
 <!-- PAGE PENGATURAN -->
 <section class="page" id="settingsPage" aria-hidden="true" aria-label="Pengaturan">
   <div class="page-head">
-    <button class="iconbtn flat" id="pageBack" aria-label="Kembali">
+    <button class="iconbtn flat" data-glass id="pageBack" aria-label="Kembali">
       <svg class="i" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
     </button>
     <h2>Pengaturan</h2>
@@ -85,6 +85,7 @@ export const SHELL_MARKUP = `<!-- HEADER (transparan) -->
     <button type="button" role="tab" data-tab="profil" aria-selected="false">Profil</button>
     <button type="button" role="tab" data-tab="tampilan" aria-selected="true">Tampilan</button>
     <button type="button" role="tab" data-tab="loader" aria-selected="false">Loader</button>
+    <button type="button" role="tab" data-tab="appearance" aria-selected="false">Appearance</button>
   </nav>
   <div class="page-scroll">
     <div class="page-inner" data-pane="profil" hidden>
@@ -142,18 +143,39 @@ export const SHELL_MARKUP = `<!-- HEADER (transparan) -->
         <button class="chip" id="ldReset">Reset loader</button>
       </div>
     </div>
+
+    <div class="page-inner" data-pane="appearance" hidden>
+      <h3>Appearance</h3>
+      <p class="sub">Kaca liquid untuk composer, menu, popup, dan tombol. Pembiasan penuh hanya di browser berbasis Chromium; browser lain memakai kaca buram.</p>
+      <!-- Pratinjau hidup: elemen di sini ikut [data-glass], jadi slider di bawah langsung mengubahnya. -->
+      <div class="lg-pv" id="lgPv" aria-label="Pratinjau kaca liquid">
+        <div class="lg-pv-card" data-glass>
+          <b>Preview kaca</b>
+          <span>Geser slider di bawah untuk melihat efeknya.</span>
+        </div>
+        <button class="lg-pv-btn" data-glass='{"press":true}' type="button">Tekan saya</button>
+      </div>
+      <div id="lgPanel"></div>
+      <h3 style="margin-top:22px">Playground penuh</h3>
+      <p class="sub">Layar kaca WebGL lengkap dari modul resmi: slider, tab, switch, menu meleleh, dan tetesan yang bisa diseret. Semua kontrol di sini langsung mengubah playground.</p>
+      <div id="lgPlay"></div>
+      <div class="p-foot">
+        <button class="chip" id="lgCopy">Salin config</button>
+        <button class="chip" id="lgReset">Reset kaca</button>
+      </div>
+    </div>
   </div>
 </section>
 
 <!-- COMPOSER -->
 <div class="dock">
   <div class="cwrap" id="cwrap">
-    <div class="menu glass" id="modelMenu" role="menu"></div>
-    <div class="menu glass" id="modeMenu" role="menu"></div>
+    <div class="menu" data-glass id="modelMenu" role="menu"></div>
+    <div class="menu" data-glass id="modeMenu" role="menu"></div>
     <!-- Pertanyaan clarify mengambang di atas composer, terpisah dari kartu thread. -->
-    <div class="ask-pop" id="askPop" role="dialog" aria-live="polite" hidden></div>
+    <div class="ask-pop" data-glass id="askPop" role="dialog" aria-live="polite" hidden></div>
 
-    <form class="composer glass" id="composer" autocomplete="off">
+    <form class="composer" data-glass id="composer" autocomplete="off">
       <div class="attach-row" id="attachRow"></div>
 
       <div class="main-row">
