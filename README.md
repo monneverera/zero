@@ -1,66 +1,204 @@
-# 0 (zero) — tahap T5
+<div align="center">
 
-## Build di Windows
-1. Pasang Rust dari https://rustup.rs (pilih toolchain MSVC, termasuk C++ Build Tools).
-2. Di folder ini:
+# 0 · zero
+
+**Agent pribadi berbasis terminal.** Bisa baca dan ubah kode, jalankan shell, kontrol komputer dan browser,
+ngobrol lewat Telegram, sampai ngurus perangkat IoT.
+
+[![Rust](https://img.shields.io/badge/Rust-2021-000000?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Versi](https://img.shields.io/badge/versi-0.16.4-2ea44f)](Cargo.toml)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-1f6feb)](#mulai-cepat)
+[![UI](https://img.shields.io/badge/UI-TUI%20%C2%B7%20egui%20%C2%B7%20Next.js-8957e5)](#api-lokal-dan-frontend-web)
+
+`zero` di terminal · `zero --gui` untuk window · `frontend/` untuk tampilan web
+
+</div>
+
+---
+
+## Daftar isi
+
+- [Apa itu zero](#apa-itu-zero)
+- [Sorotan](#sorotan)
+- [Mulai cepat](#mulai-cepat)
+- [Perintah CLI](#perintah-cli)
+- [Kunci dan perintah di TUI](#kunci-dan-perintah-di-tui)
+- [Mode keamanan](#mode-keamanan)
+- [Config](#config)
+- [Arsitektur](#arsitektur)
+- [Ekstensi: MCP, plugin, hook, skill](#ekstensi-mcp-plugin-hook-skill)
+- [Multi-agent dan orkestrasi](#multi-agent-dan-orkestrasi)
+- [Kontrol komputer, browser, IoT](#kontrol-komputer-browser-iot)
+- [API lokal dan frontend web](#api-lokal-dan-frontend-web)
+- [Evaluasi](#evaluasi)
+- [Privasi dan data](#privasi-dan-data)
+- [Batasan](#batasan)
+
+## Apa itu zero
+
+zero adalah agent yang jalan di folder kerjamu. Dia menerima tugas dalam bahasa biasa, lalu memakai tool
+(membaca file, mencari teks, menjalankan shell, mengedit kode, membuka web, mengklik jendela) untuk
+menyelesaikannya, sambil tetap minta izin untuk aksi yang mengubah sesuatu.
+
+- **Satu binary, banyak pintu masuk**: TUI di terminal, window desktop (egui), API lokal, bot Telegram, daemon jadwal.
+- **Bawa model sendiri**: semua provider yang kompatibel OpenAI (`base_url` + `model`), termasuk Ollama dan 9Router.
+- **Bisa diperluas**: MCP, plugin format Claude Code, skill, hook, dan tool buatan sendiri (`toolhub`).
+- **Bisa jadi tim**: subagent paralel, orchestrator, papan tugas, dan grup bot.
+- **Selalu bisa dibatalkan**: checkpoint tiap giliran (`/undo`), stop darurat (`zero pause`), mode keamanan.
+
+## Sorotan
+
+| Area | Kemampuan |
+|---|---|
+| Koding | Baca/tulis/edit file, cari teks, peta repo, LSP (diagnostik, definisi, referensi), git, GitHub issue/PR, checkpoint |
+| Shell dan proses | Perintah shell, proses background, cek build/test/lint sesuai jenis project |
+| Eksekusi terprogram | `execute_code`: skrip Python yang memanggil tool agent sebagai fungsi, jadi kerja mekanis banyak langkah tidak memenuhi konteks |
+| Web | `web_search` (9router / model / Tavily / Brave / SearXNG), `web_fetch`, `http_request`, otomasi browser |
+| Komputer | Screenshot, UI Automation tree, klik/ketik dengan izin `computer_arm`, allowlist aplikasi |
+| Dokumen | PDF, DOCX, gambar (`view_image`), `@file` / `@folder/` / `@diff` / `@https://...` |
+| Memori dan belajar | Memori jangka panjang, skill, perintah kustom, persona (`SOUL.md`), `/learn`, `/curator`, `/reflect` |
+| Asisten pribadi | Catatan, to-do + pengingat, catatan pengeluaran, ringkasan harian |
+| Otomasi | Daemon: jadwal, pantau file, webhook, API lokal, bot Telegram |
+| Hardware | MQTT, perangkat IoT, compile/upload firmware (PlatformIO / arduino-cli), serial |
+| Multi-agent | Subagent dengan peran, orchestrator, papan tugas, grup bot, project multi-folder, instance terpisah |
+
+## Mulai cepat
+
+Butuh [Rust](https://rustup.rs) (toolchain MSVC + C++ Build Tools di Windows). Opsional: `git`
+(checkpoint dan tool git), Python 3 (`execute_code`), Node/npm (frontend dan `agent-browser`).
 
 ```powershell
+git clone https://github.com/monneverera/zero.git
+cd zero
 cargo test
 cargo install --path .
-zero setup
-zero doctor
+zero setup        # base URL, model, API key (key disimpan di credential store OS)
+zero doctor       # cek config, shell, dan fitur lain
 ```
 
-Lalu masuk ke folder project mana pun dan ketik `zero`.
+Atau pasang langsung dengan skrip: `./install.ps1` (tambahkan `-Daemon` supaya daemon jalan saat login).
 
-## Baru di T5 (kontrol komputer dan browser)
-Sekarang dibuat langsung di zero (logika CONHEngine), tanpa cua-driver MCP. Lihat bagian "Kontrol komputer dan browser" di bawah.
+Setelah itu masuk ke folder project mana pun dan ketik `zero`.
 
-## Baru di T4
-- MCP (`[mcp.<nama>]` dengan `command` atau `url`), `zero mcp`; kalender/email lewat server MCP pilihanmu
-- Hook: `[[hooks]]` dengan `event`, `matcher`, `command` (menerima JSON di stdin)
-- Plugin: `~/.zero/plugins/<nama>/`, format zero atau Claude Code (lihat bagian Plugin di bawah)
-- Subagent paralel, `gh` untuk issue/PR, `/daily`, `/learn`
-- `zero jobs init` lalu `zero daemon`: jadwal, pantau file, pengingat, webhook, API lokal
-- `zero setup-telegram`
-- `./install.ps1 -Daemon` memasang zero.exe
+```powershell
+zero --version
+zero run "ringkas isi README ini" --yes   # tanpa TUI
+zero --gui                               # window desktop (build dengan --features gui)
+```
 
-Tanpa orang di depan layar (daemon, API, Telegram), aksi yang butuh izin ditolak kecuali ada di `allow` job.
+> [!TIP]
+> `zero` pertama kali tanpa config akan menjalankan `setup` otomatis. API key tidak pernah ditulis ke
+> `config.toml`; di Windows/Linux/macOS dia masuk credential store sistem.
 
-Aktivitas tool dicatat satu per baris di `%USERPROFILE%\.zero\audit.jsonl`, termasuk aksi proses, hasil, dan level `INFO`, `WARN`, `ERROR`, atau `CRITICAL`. Argumen disensor dan detail log dibatasi panjangnya.
+## Perintah CLI
 
-## Baru di T3
-- Memori di `~/.zero/memory/*.md` (bisa diedit manual), `/memory`, `/memory off`, `--no-memory`
-- Skill: `~/.zero/skills/<nama>/SKILL.md`. Perintah kustom: `~/.zero/commands/<nama>.md` (`$ARGUMENTS`)
-- `/plan` lalu `/go`
-- Catatan, to-do + pengingat (bunyi selama TUI terbuka), pengeluaran
-- Web: `zero setup-search` untuk `web_search`; `web_fetch` dan `http_request` langsung jalan
-- Baca PDF dan DOCX, `view_image`, `/search <kata>`
-- `light_profile = "nama"` di config: profil murah untuk meringkas konteks
+Semua subperintah bisa digabung dengan flag di bawah tabel.
 
-## Baru di T2
-- `zero run "tugas" --yes` tanpa TUI
-- `zero eval evals --yes` mengukur kemampuan agent (tugas 02 butuh cargo)
-- `/undo` membatalkan perubahan file giliran terakhir (bukan perubahan dari shell)
-- `/review`, `/compact`, `/ps`, `/theme dark|light|mono`
-- `@file` + Tab melengkapi, `@gambar.png` melampirkan gambar (model harus mendukung)
-- `ZERO.md` di project (atau `~/.zero/ZERO.md`) berisi instruksi tetap
-- Git butuh `git` di PATH. LSP butuh server-nya terpasang, misalnya `rustup component add rust-analyzer`
+| Perintah | Fungsi |
+|---|---|
+| `zero` | Buka TUI di folder ini |
+| `zero run "tugas" [--yes]` | Kerjakan satu tugas tanpa TUI |
+| `zero eval <folder> --yes` | Jalankan kumpulan tugas uji |
+| `zero setup [profil]` / `setup-search` / `setup-telegram` | Atur provider, pencarian web, bot Telegram |
+| `zero daemon` | Jadwal, pengingat, API lokal, bot |
+| `zero api` | API lokal untuk frontend (streaming, sesi, tool) |
+| `zero telegram` | Bot Telegram saja |
+| `zero iot [init\|password]` | Contoh `devices.toml`, password MQTT |
+| `zero skills [list\|install <folder\|url> [--force]\|audit <folder>\|search <kata>\|remove <nama>]` | Kelola skill |
+| `zero orchestrate "tujuan"` | Pecah tujuan jadi tugas lalu kerjakan (`--yes` = boleh shell) |
+| `zero board [run\|add\|attach\|show\|retry\|done\|clear]` | Papan tugas |
+| `zero group <a,b> "topik"` | Diskusi antar bot |
+| `zero batch <in> <out>` / `zero batch compress <in> <out>` | Banyak prompt sekaligus, simpan trajectory |
+| `zero pause` / `zero unpause` | Stop darurat semua proses |
+| `zero projects` | Daftar project (`--project <nama>`) |
+| `zero jobs [init\|pause <n>\|resume <n>]` | Jadwal daemon |
+| `zero mcp [token <nama>]` | Tool MCP / token server HTTP |
+| `zero plugins` | Daftar plugin |
+| `zero doctor` | Periksa instalasi |
+| `zero sessions` | Daftar sesi |
 
-## Pakai
-- `Enter` kirim, `Alt+Enter` / `Ctrl+J` baris baru
-- `Esc` stop, `Ctrl+P` jeda, ketik saat bekerja untuk menyela
-- `/model`, `/new`, `/fork`, `/sessions`, `/resume <id>`, `/help`, `/quit`
+| Flag | Arti |
+|---|---|
+| `--mode <m>` | `manual`, `smart`, `yolo` (`off` hanya lewat `/security` di TUI) |
+| `--profile <nama>` | Pakai profil tertentu |
+| `--resume <id>` | Lanjutkan sesi di TUI |
+| `--server` | Nyalakan API lokal bersama TUI (sama dengan `/server on`) |
+| `--project <nama>` | Pakai project dari `.zero/projects.toml` |
+| `--instance <nama>` | Config, memori, dan sesi terpisah |
+| `--gui` | Buka window desktop (butuh build dengan fitur `gui`) |
+| `--no-memory` | Jangan baca/tulis memori |
+| `--yes` | Setujui aksi biasa otomatis (aksi berisiko tetap ditolak) |
+| `--force` | Timpa saat memasang skill |
+| `--help` / `--version` | Bantuan / versi |
 
-## Config (`%USERPROFILE%\.zero\config.toml`)
+## Kunci dan perintah di TUI
+
+| Kunci | Aksi |
+|---|---|
+| `Enter` | Kirim |
+| `Alt+Enter` / `Ctrl+J` | Baris baru |
+| `Esc` | Stop |
+| `Ctrl+P` | Jeda |
+| ketik saat bekerja | Menyela agent |
+| `Ctrl+O` | Putar tampilan tool: `grup` → `ringkas` → `penuh` (diingat di `~/.zero/ui_tools`) |
+| `Ctrl+E` / `Alt+↑` `↓` | Buka-tutup grup tool / pindah grup |
+| `@file` + `Tab` | Lengkapi nama file; `@gambar.png` melampirkan gambar |
+| `Ctrl+Alt+Q` | Keluar paksa (berlaku di semua mode) |
+
+Perintah slash yang sering dipakai: `/help`, `/model`, `/endpoint`, `/new`, `/fork`, `/sessions`,
+`/resume <id>`, `/plan` lalu `/go`, `/compact`, `/undo`, `/review`, `/security`, `/browser`, `/plugins`,
+`/tools`, `/memory`, `/skills`, `/orchestrate`, `/board`, `/moa`, `/status`, `/usage`, `/context`,
+`/theme`, `/server`, `/quit`.
+
+<details>
+<summary><b>Perintah lain</b> (dikelompokkan)</summary>
+
+| Kelompok | Perintah |
+|---|---|
+| Sesi | `/new`, `/fork`, `/sessions`, `/resume`, `/rename`, `/export`, `/delete`, `/retry`, `/search`, `/recall` |
+| Model | `/model`, `/endpoint`, `/moa`, `/personality` |
+| Konteks | `/compact`, `/context`, `/usage`, `/status`, `/insights`, `/journey` |
+| Kerja | `/plan`, `/go`, `/review`, `/undo`, `/tasks`, `/ps` |
+| Tim | `/orchestrate`, `/board`, `/group`, `/pause`, `/unpause` |
+| Pengetahuan | `/memory`, `/reflect`, `/learn`, `/skills`, `/curator`, `/daily` |
+| Lingkungan | `/cd`, `/workdir`, `/sandbox`, `/tools`, `/devices`, `/mcp`, `/browser`, `/plugins`, `/security`, `/theme`, `/server` |
+
+</details>
+
+## Mode keamanan
+
+Ganti di TUI dengan `/security <mode>`, saat start dengan `--mode`, atau `approval = "smart"` di
+`~/.zero/config.toml`.
+
+| Mode | Perilaku |
+|---|---|
+| `manual` | Semua aksi yang mengubah sesuatu ditanya; pilihan "selalu" tidak berlaku |
+| `smart` (bawaan) | Edit file di folder kerja dan perintah yang dinilai aman jalan sendiri, sisanya ditanya |
+| `yolo` | Jalan sendiri, kecuali aksi berisiko yang tetap ditanya |
+| `off` | Tidak pernah bertanya, termasuk aksi berisiko (`/security off ya`) |
+
+`permissions = deny`, mode plan, log audit, dan `Ctrl+Alt+Q` tetap berlaku di semua mode. Daemon dan
+Telegram tidak pernah memakai mode longgar. Config project (`.zero/config.toml`) hanya boleh **memperketat**
+izin, karena bisa datang dari repo orang lain.
+
+## Config
+
+Global: `%USERPROFILE%\.zero\config.toml` (Windows) atau `~/.zero/config.toml` (Linux/macOS).
+Project: `.zero/config.toml` di folder kerja.
+
 ```toml
 default_profile = "default"
 max_steps = 40
-budget_usd = 2.0            # batas biaya per sesi (butuh harga di profil)
-subagent_steps = 20         # batas langkah tiap subagent (orchestrator bisa menurunkan)
-subagent_parallel = 4       # subagent yang jalan sekaligus
+budget_usd = 2.0              # batas biaya per sesi (butuh harga di profil)
+subagent_steps = 20          # batas langkah tiap subagent
+subagent_parallel = 4        # subagent yang jalan sekaligus
+theme = "dark"               # dark | light | mono
+memory = true
+light_profile = "murah"      # profil murah untuk meringkas konteks
+api_port = 7717              # API lokal untuk frontend
+full_checkpoint = true       # snapshot folder kerja tiap giliran (butuh git)
 
-[permissions]               # allow | ask | deny
+[permissions]                # allow | ask | deny
 write_file = "ask"
 edit_file = "ask"
 shell = "ask"
@@ -68,32 +206,167 @@ shell = "ask"
 [profiles.default]
 base_url = "https://api.openai.com/v1"
 model = "nama-model"
-fallback = "cadangan"       # opsional
-stream_usage = true         # false kalau provider menolak stream_options
+fallback = "cadangan"         # opsional
+price_input = 0.5            # USD per 1 juta token
+price_output = 1.5
+context_window = 128000
+stream_usage = true          # false kalau provider menolak stream_options
+
+[profiles.murah]
+base_url = "http://localhost:11434/v1"
+model = "model-kecil"
+
+[computer]                   # kontrol komputer (Windows)
+enabled = true
+require_arm = true           # false = tanpa computer_arm
+vision = false               # true kalau model menerima gambar
+virtual_cursor = true
+apps = { notepad = "notepad.exe", calc = "calc.exe" }
+
+[browser]
+enabled = true
+headed = false               # bisa diganti /browser headed
+allowed_domains = []         # kosong = semua
+blocked_domains = []
+
+[mcp.filesystem]             # server MCP stdio
+command = ["npx", "-y", "@modelcontextprotocol/server-filesystem", "."]
+
+[[hooks]]                    # hook shell, menerima JSON di stdin
+event = "post_tool"
+matcher = "edit_file"
+command = "git diff --stat"
 ```
-`.zero/config.toml` di dalam project hanya bisa memperketat izin.
 
-## Batasan T1
-- Tool file dibatasi ke folder kerja, tapi **shell tidak**. Baca perintahnya sebelum menyetujui.
-- Proses background, shell, dan `check` bisa mengakses apa saja yang bisa diakses akunmu.
-- Sensor rahasia berbasis pola, jadi tidak menangkap semuanya.
-- LSP menjalankan kode project (misalnya build script Rust), jadi tetap minta izin.
-- Sesi disimpan sebagai JSON; SQLite menyusul bersama memori (T3).
+Field lain yang dikenali: `request_timeout_secs`, `shell_timeout_secs`, `max_tool_output`, `verify`,
+`unrestricted_fs`, `search`, `moa`, `telegram`, `lsp` (perintah language server per ekstensi),
+`profiles.*.temperature` / `max_tokens`.
 
-## Mode keamanan
+## Arsitektur
 
-Ganti di TUI dengan `/security <mode>`, saat start dengan `--mode`, atau `approval = "smart"` di `~/.zero/config.toml`.
+```mermaid
+flowchart LR
+  subgraph Masuk["Pintu masuk"]
+    TUI["TUI · zero"]
+    CLI["CLI · run / orchestrate / board"]
+    GUI["Desktop · zero --gui"]
+    WEB["Web · frontend Next.js"]
+    API["API lokal · zero api :7717"]
+    DMN["Daemon · jadwal, pengingat"]
+    TG["Telegram · zero telegram"]
+  end
 
-| Mode | Perilaku |
+  AG["Agent · src/inti<br/>loop langkah, konteks, sesi"]
+  LLM["Model<br/>HTTP · OpenAI-compatible"]
+
+  subgraph Tool["Tool"]
+    P["perkakas<br/>file, shell, web, dokumen"]
+    K["koding<br/>git, GitHub, LSP, peta repo"]
+    C["kontrol<br/>komputer, browser, IoT"]
+    E["ekstensi<br/>MCP, plugin, hook"]
+    N["pengetahuan<br/>memori, skill, hub"]
+    O["orkestrasi<br/>subagent, board, bot"]
+  end
+
+  SEC["keamanan<br/>izin, sensor rahasia, API key"]
+  H[("~/.zero<br/>config, sesi, memori, audit")]
+
+  TUI --> AG
+  CLI --> AG
+  GUI --> AG
+  WEB --> API --> AG
+  DMN --> AG
+  TG --> AG
+  AG <--> LLM
+  AG --> Tool
+  AG --> SEC
+  AG <--> H
+```
+
+| Folder | Isi |
 |---|---|
-| manual | Semua aksi yang mengubah sesuatu ditanya, pilihan "selalu" tidak berlaku |
-| smart (bawaan) | Edit file di folder kerja dan perintah yang dinilai aman jalan sendiri, sisanya ditanya |
-| yolo | Jalan sendiri, kecuali aksi berisiko tetap ditanya |
-| off | Tidak pernah bertanya, termasuk aksi berisiko (`/security off ya`) |
+| `src/inti` | Loop agent, model, konteks, dan sesi: `agent`, `llm`, `context`, `session`, `subagent`, `runner`, `references` |
+| `src/perkakas` | Tool file, shell, web, dan dokumen: `tools`, `extras`, `web`, `docs`, `process`, `custom` |
+| `src/koding` | Git, GitHub, LSP, peta repo, checkpoint: `git`, `github`, `lsp`, `repomap`, `checkpoint`, `snapshot` |
+| `src/pengetahuan` | Memori, skill, dan asisten pribadi: `memory`, `skills`, `hub`, `persona`, `insights`, `assistant` |
+| `src/ekstensi` | MCP, plugin, hook: `mcp`, `plugins`, `hooks` |
+| `src/kontrol` | Komputer, browser, dan IoT: `computer`, `browser`, `iot` |
+| `src/layanan` | Daemon, API lokal, dan bot Telegram: `daemon`, `api`, `telegram` |
+| `src/keamanan` | Izin, sensor rahasia, API key: `permission`, `redact`, `secrets` |
+| `src/orkestrasi` | Orchestrator, papan tugas, grup bot, project, batch: `orchestrator`, `board`, `bots`, `projects`, `batch`, `cli` |
+| `src/tui` | Antarmuka terminal: `mod`, `grup`, `markdown`, `tanya` |
+| `src/gui` | Window desktop egui (fitur `gui`) |
+| `src` | `main.rs`, `lib.rs`, `config.rs`, `eval.rs` |
+| `frontend/` | Tampilan web Next.js 16 yang bicara ke API lokal |
+| `evals/` | Tugas uji contoh untuk `zero eval` |
 
-`permissions = deny`, mode plan, log audit, dan Ctrl+Alt+Q tetap berlaku di semua mode. Daemon dan Telegram tidak pernah memakai mode longgar. Config project hanya boleh memperketat.
+## Ekstensi: MCP, plugin, hook, skill
 
-## IoT (T6)
+- **MCP** — `[mcp.<nama>]` dengan `command` (stdio) atau `url` (HTTP), plus `env` / `headers`. Lihat daftar tool dengan `zero mcp`; token server HTTP disimpan via `zero mcp token <nama>`.
+- **Hook** — `[[hooks]]` dengan `event` (`pre_tool` / `post_tool`), `matcher` (regex nama tool), dan `command` yang menerima JSON di stdin.
+- **Skill** — `~/.zero/skills/<nama>/SKILL.md`, dipasang dengan `zero skills install <folder|url-git#subfolder>`; `/learn` mengubah tugas yang baru selesai jadi skill, `/curator` merapikan.
+- **Perintah kustom** — `~/.zero/commands/<nama>.md` dengan `$ARGUMENTS`.
+- **Tool buatan sendiri (toolhub)** — `~/.zero/tools/<nama>/tool.toml` + skrip; dipanggil model sebagai `x_<nama>` (argumen JSON lewat stdin, hasil dari stdout). Dibaca ulang tiap permintaan, jadi aktif tanpa restart. Agent bisa membuatnya lewat `tool_create` (selalu minta persetujuan).
+
+<details>
+<summary><b>Plugin: format Claude Code juga bisa dipasang</b></summary>
+
+Plugin zero memakai folder yang sama dengan plugin Claude Code, jadi banyak plugin Claude Code jalan apa adanya.
+Plugin bukan kode Rust: isinya skill, perintah, hook, dan server MCP.
+
+| Bagian | Format yang dibaca |
+|---|---|
+| Skill | `skills/<nama>/SKILL.md` |
+| Perintah | `commands/<nama>.md`, `$ARGUMENTS` diganti |
+| MCP | `.mcp.json` (`mcpServers`, stdio atau url) atau `[mcp.*]` di `plugin.toml` |
+| Hook | `hooks/hooks.json` (hanya `PreToolUse` dan `PostToolUse`) atau `[[hooks]]` di `plugin.toml` |
+| Metadata | `.claude-plugin/plugin.json` |
+| Dilewati | `agents/`, event hook lain (`SessionStart`, `Stop`, ...), sumber marketplace di luar repo |
+
+```powershell
+/plugins install <repo-git|owner/repo|folder> [nama]
+/plugins            # daftar
+/plugins on|off <nama>
+/plugins remove <nama>
+```
+
+Hook dan MCP adalah kode yang jalan di komputermu, jadi plugin yang membawanya dipasang dalam keadaan
+**menunggu**: skill dan perintah langsung aktif, hook dan MCP aktif setelah kamu membaca isinya dan
+menjalankan `/plugins on <nama>` lalu membuka ulang zero. Nama tool di `matcher` diterjemahkan
+(`Bash` → `shell`, `Edit` → `edit_file`, `Write` → `write_file`, `Read` → `read_file`, `Grep` → `search_text`,
+`Glob` → `find_files`).
+
+</details>
+
+## Multi-agent dan orkestrasi
+
+- `/orchestrate <tujuan>` atau `zero orchestrate`: rencana 1–12 tugas, maksimal 3 worker, direview, maksimal 2 percobaan.
+- Planner menentukan per tugas: `role` (`riset` baca saja, `rangkum` tanpa tool, `edit` boleh ubah file), `steps` (1–60), dan `parallel` (1–6). Angka dari model selalu di-clamp.
+- Worker boleh edit file di folder kerja; shell hanya dengan `--yes` (TUI: mode `yolo`/`off`). Aksi berisiko selalu ditolak. Tugas yang menulis file berjalan satu per satu.
+- `subagent` langsung: `tasks` berupa string atau `{task, role, steps, parallel}`, maksimal 4 tugas per panggilan; jumlah yang jalan bersamaan dibatasi `subagent_parallel` di config.
+- `/group perancang,pengkritik <topik>` atau `zero group`: beberapa bot berdiskusi; bot didefinisikan di `.zero/bots.toml`.
+- `.zero/projects.toml` menyimpan project multi-folder, dipakai dengan `zero --project <nama>`.
+- `zero board` menyimpan papan tugas; `zero batch` menjalankan banyak prompt dan menyimpan trajectory.
+- `zero pause` menghentikan tool, job, dan worker di semua proses.
+- `--instance <nama>` memisahkan config, memori, dan sesi (API key tetap dari credential store yang sama).
+
+## Kontrol komputer, browser, IoT
+
+**Komputer (Windows)** — `computer_arm`, `computer_disarm`, `computer_status`, `computer_screenshot`,
+`computer_ui_tree`, `computer_act`, `computer_window`.
+
+- Aksi mouse/keyboard hanya jalan setelah `computer_arm` (selalu minta persetujuan; ada batas menit dan jumlah aksi).
+- Diblokir: jendela terminal/registry/task manager, jendela password/bank (juga untuk screenshot), hotkey `win+r`, `win+x`, `ctrl+alt+del`, `ctrl+shift+esc`.
+- Failsafe: gerakkan mouse ke pojok kiri-atas untuk berhenti. Kursor fisik dikembalikan setelah tiap aksi.
+- `computer_ui_tree` membaca elemen lewat Windows UI Automation (tanpa vision); `ui_click` mengklik berdasarkan id.
+
+**Browser** — `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`,
+`browser_scroll`, `browser_eval`, `browser_screenshot`, dan lainnya. Memakai CLI `agent-browser`
+(`npm i -g agent-browser`), sesi dan profil dipertahankan, Brave/Chrome/Edge dicari otomatis.
+Mode tampil atau tersembunyi diatur dengan `/browser headed|headless`.
+
+<details>
+<summary><b>IoT: MQTT, firmware, serial</b></summary>
 
 ```powershell
 zero iot init      # buat %USERPROFILE%\.zero\devices.toml, lalu edit
@@ -103,135 +376,65 @@ zero daemon        # aturan otomatis dan peringatan offline
 
 - Model hanya bisa menjalankan aksi yang terdaftar. `confirm = true` selalu ditanya dan tidak bisa dipakai aturan.
 - MQTT tanpa TLS, jadi pakai di jaringan lokal saja.
-- Firmware butuh `pio` atau `arduino-cli` di PATH. Upload selalu ditanya (kecuali mode off).
+- Firmware butuh `pio` atau `arduino-cli` di PATH. Upload selalu ditanya (kecuali mode `off`).
 - Membuka serial port bisa me-reset sebagian board ESP32.
 
-## Struktur source
+</details>
 
-| Folder | Isi |
-|---|---|
-| `src/inti` | Loop agent, model, konteks, dan sesi: agent, llm, context, session, subagent, runner |
-| `src/perkakas` | Tool file, shell, web, dan dokumen: tools, extras, web, docs, process |
-| `src/koding` | Git, GitHub, LSP, peta repo, checkpoint: git, github, lsp, repomap, checkpoint |
-| `src/pengetahuan` | Memori, skill, dan asisten pribadi: memory, skills, assistant |
-| `src/ekstensi` | MCP, plugin, hook: mcp, plugins, hooks |
-| `src/kontrol` | Komputer dan IoT: computer, iot |
-| `src/layanan` | Daemon dan bot Telegram: daemon, telegram |
-| `src/keamanan` | Izin, sensor rahasia, API key: permission, redact, secrets |
-| `src/tui` | Antarmuka terminal |
-| `src` | `main.rs`, `lib.rs`, `config.rs`, `eval.rs` |
+## API lokal dan frontend web
 
-## Otak dan belajar (T8)
+API lokal dipakai frontend untuk streaming chat, daftar sesi, persetujuan tool, dan menjawab pertanyaan agent.
 
-- Skill: `zero skills install <folder|url-git#subfolder>`, `audit`, `search`, `remove`; `/curator`; bundel di `.zero/bundles.toml`
-- Sesi: `/search`, `/recall`, `/rename`, `/export`, `/delete`, `/retry`
-- Persona: `.zero/SOUL.md` dan `/personality`; instruksi project dari `ZERO.md`, `AGENTS.md`, atau `CLAUDE.md`
-- Referensi: `@folder/`, `@diff`, `@https://...`
-- Model: `moa = ["a","b"]` untuk `/moa`; beberapa API key dipisah koma untuk rotasi
-- Statistik: `/status`, `/usage`, `/insights`, `/context`, `/journey`
-
-## Multi-agent (T12)
-
-- `/orchestrate <tujuan>` atau `zero orchestrate`: rencana 1-12 tugas, maks 3 worker, direview, maks 2 percobaan
-- Planner menentukan per tugas: `role` (`riset` baca saja, `rangkum` tanpa tool, `edit` boleh ubah file), `steps` (batas langkah, 1-60), dan `parallel` (subagent paralel, 1-6). Angka dari model selalu di-clamp
-- Worker boleh edit file di folder kerja. Shell hanya dengan `--yes` (TUI: mode yolo/off). Aksi berisiko selalu ditolak
-- Tugas yang menulis file berjalan satu per satu
-- Subagent (`subagent`): `tasks` berupa string atau `{task, role, steps, parallel}`, maks 4 tugas per panggilan. Peran `edit` berjalan sendirian dan tercatat di checkpoint (`/undo`)
-- `/group perancang,pengkritik <topik>`; bot sendiri di `.zero/bots.toml` (`[nama]`, `role`, `profile`)
-- `.zero/projects.toml`: `[nama]` `folders = [...]`, pakai `zero --project nama`
-- `zero pause` menghentikan tool, job, dan worker di semua proses
-- Instance (`--instance`) memakai API key yang sama di Credential Manager
-
-## Tool buatan sendiri (toolhub lokal)
-- Folder `~/.zero/tools/<nama>/tool.toml` (+ skrip). Dibaca ulang tiap permintaan ke model, jadi langsung aktif tanpa restart.
-- Tool dipanggil model sebagai `x_<nama>`: tanpa shell, argumen JSON lewat stdin, hasil dari stdout.
-- Model bisa membuatnya sendiri lewat `tool_create` (selalu minta persetujuan); `tool_list`, `tool_remove`.
-- `/tools install <repo-git|folder>` memasang tool orang lain; baca isinya dulu sebelum dipakai.
-- `set_workdir`: model bisa pindah folder kerja (tunduk pada `/sandbox`).
-
-## UI desktop (egui)
-- Build: `cargo build --release --features gui`, jalankan `zero --gui`. Tanpa fitur `gui`, TUI tetap ringan.
-- Isi: chat streaming dengan markdown dan blok kode, dialog persetujuan (diff berwarna), pertanyaan pilihan dari agent, panel status (model, konteks, token, biaya, tugas), popup `/perintah` dan `/model`, ganti model lewat dropdown, tombol Berhenti dan Sela.
-- Memakai Event/Job yang sama dengan TUI, jadi semua perintah slash dan tool tetap sama.
-
-## Kontrol komputer dan browser (logika dari CONHEngine)
-Menggantikan integrasi cua-driver lewat MCP. Tool dibuat langsung di zero, tanpa server MCP.
-
-**Komputer (Windows)**: `computer_arm`, `computer_disarm`, `computer_status`, `computer_screenshot`, `computer_ui_tree`, `computer_act`, `computer_window`.
-- Aksi mouse/keyboard hanya jalan setelah `computer_arm` (selalu minta persetujuan; batas menit dan jumlah aksi).
-- Diblokir: jendela terminal/registry/task manager, jendela password/bank (juga untuk screenshot), hotkey `win+r`, `win+x`, `ctrl+alt+del`, `ctrl+shift+esc`.
-- Failsafe: gerakkan mouse ke pojok kiri-atas untuk menghentikan. Kursor fisik user dikembalikan setelah tiap aksi.
-- `computer_ui_tree` membaca elemen lewat Windows UI Automation (tanpa vision); `ui_click` klik berdasarkan id.
-- Kursor virtual (overlay) opsional lewat `cua-driver` kalau ada di PATH; kalau tidak ada, dilewati.
-
-**Browser**: `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_scroll`, `browser_eval`, `browser_screenshot`, dan lainnya. Memakai CLI `agent-browser` (`npm i -g agent-browser`), profil dan sesi dipertahankan, Brave/Chrome/Edge dicari otomatis.
-
-```toml
-[computer]
-enabled = true
-require_arm = true       # false = tanpa computer_arm
-vision = false           # true kalau model menerima gambar
-virtual_cursor = true
-apps = { notepad = "notepad.exe", calc = "calc.exe" }
-
-[browser]
-enabled = true
-headed = false
-allowed_domains = []     # kosong = semua
-blocked_domains = []
+```powershell
+zero api              # API saja
+zero --server         # API bersama TUI (atau /server on di dalam TUI)
 ```
 
-## Pertanyaan ke user (clarify)
-- Agent bisa mengajukan beberapa pertanyaan sekaligus. Jumlah pertanyaan (maks 12) dan jumlah opsi tiap pertanyaan (maks 12, boleh kosong) ditentukan agent. Tiap pertanyaan boleh `multi` (pilih banyak).
-- Tiap pertanyaan selalu punya kolom ketik sendiri (`✎ ketik sendiri`) di luar opsi, jadi user bisa menambah atau mengganti jawaban dengan tulisan sendiri.
-- TUI: ↑↓ pindah, Spasi atau angka 1-9 memilih, Enter lanjut (di soal terakhir: kirim), ←→ pindah soal tanpa kehilangan jawaban, Esc lewati. Teks yang di-paste tidak pernah memilih atau mengirim.
+- Port: `api_port` di config (bawaan `7717`).
+- Token: `~/.zero/api_token`; jangan pernah menulisnya ke kode frontend.
 
-## Tampilan tool di TUI
-- **Ctrl+O** memutar tiga tingkat, pilihan diingat di `~/.zero/ui_tools`: `grup` (default, tiap kumpulan tool berurutan jadi satu baris `▸ ⚙ 5 tool  read_file ×3 · edit_file ×2  ✓4 ✗1`), `ringkas` (semua tool, hasil satu baris), `penuh`.
-- Di mode grup: **Ctrl+E** membuka/menutup grup terakhir, **Alt+↑/↓** pindah sorotan ke grup lain. Hasil yang gagal ikut dihitung di baris grup.
-- Saat sesi dibuka lagi (`--resume`), grup tool ikut tampil.
+```powershell
+cd frontend
+npm install
+copy .env.example .env.local   # isi ZERO_API_URL dan ZERO_API_TOKEN
+npm run dev                   # http://localhost:3000
+```
 
-## Ganti model (/model)
-- `/model` menampilkan profil dari config dan **daftar model langsung dari endpoint** tiap profil (`GET {base_url}/models`, format OpenAI/Ollama). Model non-chat (embedding, suara, gambar) disembunyikan dari popup.
-- Popup: ↑↓ pilih, ketik untuk memfilter (misalnya `/model mini`), Enter langsung ganti, Tab hanya mengisi. Daftar di-cache 2 menit; baris "gagal mengambil daftar" menunjukkan profil yang endpoint-nya error (misalnya HTTP 401).
-- Perintah penuh: `/model <profil>` (model bawaan profil), `/model <id model>` (model di profil aktif), `/model <profil> <id model>`. Id yang tidak ada di daftar endpoint tetap dicoba, dengan peringatan.
-- Pilihan terakhir (profil dan model) diingat di `~/.zero/last_profile` dan `~/.zero/last_model`; `config.toml` tidak diubah. `--profile` mengalahkan pilihan terakhir.
+Frontend (`frontend/`) adalah aplikasi Next.js 16 + React 19 + TypeScript: chat streaming dengan markdown,
+highlight kode, dan KaTeX, menu model dan mode, lampiran file, voice input dengan visualizer, panel sesi,
+dan pengaturan tema. Tes: `npm test` (Vitest), lint: `npm run lint`.
 
-## Ganti endpoint (/endpoint)
-- `/endpoint` menampilkan daftar profil; pilih `/endpoint <profil>` untuk pindah provider.
-- `/endpoint add <url>` menambah profil baru tanpa menimpa profil yang ada. Nama otomatis dibuat dari host URL; bisa ditentukan dengan `/endpoint add <url> <nama>`.
-- Profil baru menyalin pengaturan model dari profil aktif. Saat menambah endpoint, input API key ditampilkan tersembunyi; kosong berarti tanpa key, Esc membatalkan.
-- Endpoint disimpan ke `config.toml`; API key disimpan terpisah di credential store OS dan tidak masuk riwayat. Alternatif: `zero setup <profil>` untuk mengatur profil dan key lewat terminal.
+## Evaluasi
 
-## Checkpoint folder penuh
-- Sebelum dan sesudah tiap giliran, zero memotret seluruh folder kerja ke repo git bayangan di `~/.zero/checkpoints/<sesi>/shadow` (butuh `git`; repo project aslinya tidak disentuh). `/undo` mengembalikan giliran terakhir, termasuk file yang dibuat, diubah, atau dihapus lewat shell. File yang sudah kamu edit lagi sesudahnya dilewati.
-- `.git`, `node_modules`, `target`, `.venv`, `__pycache__` dan `.next` tidak ikut. Folder home atau root disk tidak dipotret. Kalau git tidak ada atau folder terlalu besar (lebih dari 60 detik), zero kembali ke cadangan per-file untuk write_file dan edit_file.
-- Matikan dengan `full_checkpoint = false` di config.toml.
+```powershell
+zero eval evals --yes
+```
 
-## execute_code
-- Agent bisa menulis skrip Python yang memanggil tool agent sebagai fungsi: `tools.read_file(path="a.py")`, `tools.search_text(pattern="TODO")`, `tools.shell(command="...")`. Hanya `print()` yang kembali ke model, jadi pekerjaan banyak langkah (loop atas banyak file, rekap) tidak memenuhi konteks.
-- Selalu minta persetujuan (menampilkan kodenya), dan tiap panggilan tool di dalamnya tetap melewati izin dan persetujuan seperti biasa. `execute_code`, `subagent` dan `clarify` tidak bisa dipanggil dari dalam skrip. Batas waktu default sama dengan `shell_timeout_secs`; waktu menunggu persetujuan tidak dihitung.
-- Butuh Python 3 di PATH (`py -3` atau `python` di Windows).
+Tiap folder di `evals/` berisi `task.toml`:
 
-## Mode browser (/browser)
-- `/browser headed` membuka jendela browser yang kelihatan (default), `/browser headless` menjalankannya tersembunyi, `/browser` atau `/browser status` menampilkan mode dan lokasi browser. Popup `/browser ` menandai mode yang aktif.
-- Pilihan terakhir diingat di `~/.zero/browser_mode` dan mengalahkan `headed` di config.toml. Kalau browser sedang terbuka, sesinya ditutup dulu dan dibuka lagi dengan mode baru di langkah browser berikutnya.
-- Kalau tidak ada jendela yang muncul, cek `/browser status`: harus `headed`, dan `agent-browser` harus terpasang (`npm i -g agent-browser`).
+```toml
+prompt = "Buat file halo.txt berisi tulisan: halo zero"
+expect_file = "halo.txt"
+expect_contains = "halo zero"
+check = "cargo test"   # opsional: perintah yang harus keluar dengan kode 0
+```
 
-## Plugin (/plugins)
-Plugin zero memakai folder yang sama dengan plugin Claude Code, jadi banyak plugin Claude Code bisa dipasang apa adanya. Plugin ini bukan kode Rust: isinya skill, perintah, hook, dan server MCP.
+Folder (beserta file awal) disalin ke direktori sementara, agent menjalankannya tanpa TUI, lalu hasilnya
+diperiksa. Sudah ada contoh: `01-buat-file`, `02-perbaiki-bug`, `03-rename`.
 
-| Bagian | Format yang dibaca |
-|---|---|
-| Skill | `skills/<nama>/SKILL.md` (sama dengan Claude Code) |
-| Perintah | `commands/<nama>.md`, `$ARGUMENTS` diganti |
-| MCP | `.mcp.json` (`mcpServers`, stdio atau url) atau `[mcp.*]` di `plugin.toml` |
-| Hook | `hooks/hooks.json` (hanya `PreToolUse` dan `PostToolUse`) atau `[[hooks]]` di `plugin.toml` |
-| Metadata | `.claude-plugin/plugin.json` (nama, keterangan) |
-| Dilewati | `agents/`, event hook lain (`SessionStart`, `Stop`, dst), sumber marketplace di luar repo |
+## Privasi dan data
 
-- Pasang: `/plugins install <repo-git|owner/repo|folder> [nama]`. Repo marketplace (`.claude-plugin/marketplace.json`) dengan banyak plugin menampilkan daftar dulu, lalu pilih namanya.
-- Kelola: `/plugins` (daftar), `/plugins on|off <nama>`, `/plugins remove <nama>`.
-- Hook dan MCP adalah kode yang jalan di komputer lo, jadi plugin yang membawanya dipasang dalam keadaan **menunggu**: skill dan perintahnya langsung aktif, hook dan MCP aktif setelah lo baca isinya dan jalankan `/plugins on <nama>` lalu buka ulang zero.
-- Nama tool di `matcher` hook Claude Code diterjemahkan (`Bash` jadi `shell`, `Edit` jadi `edit_file`, `Write` jadi `write_file`, `Read` jadi `read_file`, `Grep` jadi `search_text`, `Glob` jadi `find_files`). Hook menerima JSON di stdin dengan kunci gaya Claude Code (`tool_name`, `tool_input`, `hook_event_name`), dan untuk hook plugin hanya exit 2 yang membatalkan tool.
+- Semua data lokal ada di `~/.zero/`: `config.toml`, `memory/`, `skills/`, `commands/`, `plugins/`, `tools/`, sesi, checkpoint, dan `audit.jsonl`.
+- API key disimpan di credential store OS, bukan di config.
+- Audit mencatat tiap aksi tool satu per baris (argumen disensor, detail log dibatasi panjangnya).
+- Prompt dan isi file dikirim ke provider model yang kamu pilih. Jangan kirim data pribadi ke web tanpa diminta.
 
+## Batasan
+
+- Tool file bisa dikunci ke folder kerja dengan `/sandbox` (bawaan: bebas akses), tapi **shell tidak pernah dibatasi**. Baca perintahnya sebelum menyetujui.
+- Proses background, shell, dan `check` bisa mengakses apa saja yang bisa diakses akunmu.
+- Sensor rahasia berbasis pola, jadi tidak menangkap semuanya.
+- LSP menjalankan kode project (misalnya build script Rust), jadi tetap minta izin.
+- Sesi disimpan sebagai JSON.
+- Kontrol komputer hanya untuk Windows; browser dan frontend butuh Node.
+- MQTT tanpa TLS; firmware upload butuh tool eksternal.
